@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 0.5.0 (2026-11-29)
+
+- Overzichten als compacte lijst onder elkaar in plaats van kolommen
+- Potloodje voor het inlogscherm en prullenbakje voor verwijderen
+- Bij dienst toevoegen zelf een certificaat kiezen, of geen (alleen thuis)
+
 ## 0.4.1 (2026-11-29)
 
 - Nachtmodus in neutraal zwart en donkergrijs

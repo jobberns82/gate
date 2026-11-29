@@ -328,6 +328,18 @@ class ActionTest(ServerTest):
         self.assertEqual((service["where"], service["problems"]), ("home", []))
         self.assertFalse(self.act("add", name="gate", port="8197")["ok"])  # bestaat al
 
+    def test_certificate_choice(self):
+        D["certs"].append({"id": 7, "domain_names": [f"*.{demo.DOMAIN}"], "expires_on": "2099-01-01 00:00:00"})
+        D["certs"].append({"id": 8, "domain_names": [f"ander.{demo.DOMAIN}"], "expires_on": "2099-01-01 00:00:00"})
+        for chosen, outside in (("8", False), ("99", False), ("none", True)):
+            self.assertFalse(self.act("add", name="nieuw", port="9000", certificate=chosen, outside=outside)["ok"])
+        self.assertEqual(self.writes(), [])
+        self.assertTrue(self.act("add", name="een", port="9000", certificate="1")["ok"])
+        self.assertEqual(D["hosts"][-1]["certificate_id"], 1)
+        self.assertTrue(self.act("add", name="twee", port="9000", certificate="none")["ok"])
+        host = D["hosts"][-1]
+        self.assertEqual((host["certificate_id"], host["ssl_forced"], host["http2_support"]), (0, False, False))
+
     def test_add_home_only_warns_when_reachable(self):
         D["apps"].pop()
         D["dns"].append({"id": "w", "type": "A", "name": f"*.{demo.DOMAIN}", "content": "8.8.8.8"})

@@ -323,15 +323,23 @@ class Actions:
         address = str(body.get("host") or "").strip() or world.npm_ip
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,253}", address):
             raise Stop("Vul bij het IP-adres alleen een adres of hostnaam in.")
+        chosen = str(body.get("certificate") or "")
+        secure = chosen != "none"
+        if not secure and body.get("outside") is True:
+            raise Stop("Van buiten bereikbaar kan alleen met een certificaat.")
         fitting = [c for c in certificates(world.certs, [], world.domain)
                    if c["days"] >= 0 and any(d.lower() == name or d.lower() == f"*.{world.domain}"
                                              for d in c["domains"])]
-        if not fitting:
+        if chosen not in ("", "none"):
+            fitting = [c for c in fitting if str(c["id"]) == chosen]
+            if not fitting:
+                raise Stop(f"Het gekozen certificaat is niet geldig voor {name}.")
+        if secure and not fitting:
             raise Stop(f"NPM heeft geen geldig certificaat voor {name}.")
-        wanted = max(fitting, key=lambda c: c["days"])
+        number = max(fitting, key=lambda c: c["days"])["id"] if secure else 0
         return {"domain_names": [name], "forward_scheme": "https" if body.get("scheme") == "https" else "http",
-                "forward_host": address, "forward_port": int(port), "certificate_id": wanted["id"],
-                "ssl_forced": True, "http2_support": True,
+                "forward_host": address, "forward_port": int(port), "certificate_id": number,
+                "ssl_forced": secure, "http2_support": secure,
                 "allow_websocket_upgrade": body.get("websockets") is True}
 
     def _add_home(self, run, body, world, name):

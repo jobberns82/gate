@@ -16,6 +16,7 @@ Wat is van buiten bereikbaar? Cloudflare-tunnel en Nginx Proxy Manager in gewone
 ### Beheren (altijd na bevestiging)
 
 - Dienst toevoegen voor alleen thuis: alleen een proxy host in NPM (je thuis-DNS regel je zelf)
+- Certificaat zelf kiezen uit NPM, automatisch, of geen (alleen thuis)
 - Of ook van buiten: proxy host, DNS-record en tunnelroute in één keer
 - Dienst uitzetten en weer aanzetten (alleen de tunnelroute)
 - Dienst verwijderen (typ de naam ter bevestiging)

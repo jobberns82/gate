@@ -95,6 +95,20 @@ function button(text, className, onClick) {
   return node;
 }
 
+const ICONS = {
+  pencil: ["M4 20l1-4L16.5 4.500a2.100 2.100 0 0 1 3 3L8 19l-4 1z", "M14.500 6.500l3 3"],
+  trash: ["M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13", "M10 11v5", "M14 11v5"],
+};
+
+function iconButton(name, label, className, onClick) {
+  const node = button("", `icon ${className}`, onClick), ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true");
+  for (const d of ICONS[name]) { const path = document.createElementNS(ns, "path"); path.setAttribute("d", d); svg.append(path); }
+  node.append(svg); node.title = label; node.setAttribute("aria-label", label);
+  return node;
+}
+
 function actionsFor(s) {
   if (data.demo || s.host.includes("*") || s.host === data.domain) return null;
   const items = [];
@@ -103,10 +117,10 @@ function actionsFor(s) {
   if (s.where === "home") items.push(button("Van buiten aanzetten", "secondary", () => askAdd(s)));
   if (s.login && s.where !== "orphan") {
     // Een scherm met eigen instellingen blijft van Cloudflare; een eigen scherm ernaast kan wel.
-    if (s.login.mode !== "manual" || !s.login.own) items.push(button(s.login.mode === "new" ? "Inlogscherm maken"
-      : "Inlogscherm", "secondary", () => askLogin(s)));
+    if (s.login.mode !== "manual" || !s.login.own) items.push(iconButton("pencil",
+      s.login.mode === "new" ? "Inlogscherm maken" : "Inlogscherm bewerken", "secondary", () => askLogin(s)));
   }
-  items.push(button("Verwijderen", "danger", () => askDelete(s)));
+  items.push(iconButton("trash", "Verwijderen", "danger", () => askDelete(s)));
   return el("div", "buttons", ...items);
 }
 
@@ -143,12 +157,25 @@ function ask({ title, text, ok, path, body, fields = [], confirm = "" }) {
 function askAdd(service) {
   ask({ title: service ? "Van buiten aanzetten" : "Dienst toevoegen", text: "", ok: service ? "Aanzetten" : "Toevoegen", path: "add", fields: ["add"],
     body: (f) => ({ outside: f.outside.checked, name: f.elements.name.value, port: f.port.value, scheme: f.scheme.value, host: f.host.value,
-      websockets: f.websockets.checked, emails: f.emails.value, duration: f.duration.value }) });
+      websockets: f.websockets.checked, certificate: f.certificate.value, emails: f.emails.value, duration: f.duration.value }) });
   const form = $("dialogForm");
   $("suffix").textContent = `.${data.domain}`;
   form.host.value = data.npm_address || "";
+  // Alleen geldige certificaten die bij de getypte naam passen; Gate controleert dit ook zelf.
+  const certificates = () => {
+    const name = `${form.elements.name.value.trim().toLowerCase()}.${data.domain}`;
+    const fits = data.certificates.filter((c) => c.days >= 0
+      && c.domains.some((d) => [name, `*.${data.domain}`].includes(d.toLowerCase())));
+    const options = [["", "Automatisch (aanbevolen)"], ...fits.map((c) => [String(c.id), `${c.name} · nog ${c.days} dagen`])];
+    if (!form.outside.checked) options.push(["none", "Geen certificaat (alleen http)"]);
+    const select = form.certificate, current = select.value;
+    select.replaceChildren(...options.map(([value, text]) => { const o = el("option", "", text); o.value = value; return o; }));
+    select.value = options.some(([value]) => value === current) ? current : "";
+  };
+  form.elements.name.oninput = certificates;
   const mode = () => {
     const outside = form.outside.checked;
+    certificates();
     $("loginFields").hidden = !outside;
     $("openField").hidden = true;
     form.allow_open.checked = false;
@@ -159,6 +186,8 @@ function askAdd(service) {
   form.outside.checked = Boolean(service);
   form.outside.onchange = mode;
   mode();
+  // Bij een bestaande proxy host blijft het certificaat zoals het is.
+  form.certificate.closest("label").hidden = Boolean(service);
   if (service) {
     form.elements.name.value = service.label;
     const [host, port] = service.forward.split(":");
