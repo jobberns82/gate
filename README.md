@@ -1,6 +1,6 @@
 # Gate
 
-Wat is van buiten bereikbaar? Cloudflare-tunnel en Nginx Proxy Manager in gewone taal.
+Wat is extern bereikbaar? Cloudflare-tunnel en Nginx Proxy Manager in gewone taal.
 
 ## Wat zit erin
 
@@ -8,31 +8,31 @@ Wat is van buiten bereikbaar? Cloudflare-tunnel en Nginx Proxy Manager in gewone
 
 - Status van de tunnel
 - Per dienst: staat hij goed in NPM, tunnel en DNS?
-- Waarschuwing bij een dienst zonder (of met een open) Cloudflare-inlogscherm
+- Waarschuwing bij een dienst zonder (of met een open) Cloudflare-toegangscontrole
 - Laatste inlogpogingen bij Cloudflare Access
 - Verloopdatum van de certificaten
-- Eigen wachtwoord, alleen thuis bereikbaar, demostand
+- Eigen wachtwoord, alleen via het lokale netwerk bereikbaar, demomodus
 
 ### Beheren (altijd na bevestiging)
 
-- Dienst toevoegen voor alleen thuis: alleen een proxy host in NPM (je thuis-DNS regel je zelf)
-- Certificaat zelf kiezen uit NPM, automatisch, of geen (alleen thuis)
-- Of ook van buiten: proxy host, DNS-record en tunnelroute in één keer
-- Dienst uitzetten en weer aanzetten (alleen de tunnelroute)
+- Interne dienst toevoegen: alleen een proxy host in NPM (de interne DNS regel je zelf)
+- Certificaat zelf kiezen uit NPM, automatisch, of geen (alleen intern)
+- Externe dienst: proxy host, DNS-record en tunnelroute in één keer
+- Dienst uitschakelen en inschakelen (alleen de tunnelroute)
 - Dienst verwijderen (typ de naam ter bevestiging)
-- Iemand overal uitloggen bij Cloudflare Access
+- Sessies intrekken bij Cloudflare Access
 - Eén regel per dienst; tik erop voor de details
 - Dienst bewerken in NPM (alleen de gewijzigde velden)
-- Bestaande lijst uit Cloudflare kiezen bij een nieuw inlogscherm
-- Controleknop per dienst: app, NPM, tunnel, DNS en inlogscherm (verandert niets)
+- Bestaande lijst uit Cloudflare kiezen bij nieuwe toegangscontrole
+- Controleknop per dienst: app, NPM, tunnel, DNS en toegang (verandert niets)
 - Logboek (`logboek.json`, de laatste 300 wijzigingen)
-- Noodknop: haalt alle tunnelroutes van je domein weg en zet ze later terug (`noodstop.json`).
+- Noodstop: verwijdert alle tunnelroutes van je domein en herstelt ze later (`noodstop.json`).
   Andere domeinen in de tunnel en DNS-records die niet via de tunnel lopen blijven staan.
-- Inlogscherm per dienst: maken, e-mailadressen en duur aanpassen, weghalen (typ de naam)
-- Gate past alleen inlogschermen aan met één regel op e-mailadres. Andere pas je in Cloudflare aan.
+- Toegang per dienst: maken, e-mailadressen en sessieduur aanpassen, verwijderen (typ de naam)
+- Gate past alleen toegangscontrole aan met één regel op e-mailadres. Andere pas je in Cloudflare aan.
 
-Zonder volledig inlogscherm zet Gate niets open, tenzij je dat apart aanvinkt.
-Mislukt een stap bij toevoegen of aanzetten, dan draait Gate de eerdere stappen terug.
+Zonder volledige toegangscontrole zet Gate niets open, tenzij je dat apart aanvinkt.
+Mislukt een stap bij toevoegen of inschakelen, dan draait Gate de eerdere stappen terug.
 Bestaande proxy hosts en andere DNS-records worden niet overschreven.
 
 ## Installeren op ZimaOS

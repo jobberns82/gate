@@ -573,7 +573,7 @@ class ActionTest(ServerTest):
         self.act("delete", host=f"fotos.{demo.DOMAIN}", confirm="fout")
         items = self.call("/api/log")[1]["items"]
         self.assertEqual([(i["title"], i["ok"]) for i in items],
-                         [("Dienst verwijderd", False), ("Overal uitgelogd", True)])
+                         [("Dienst verwijderd", False), ("Sessies ingetrokken", True)])
         self.assertNotIn("npm-geheim", json.dumps(items))
 
     def test_stale_overview_returns_at_once_and_updates(self):

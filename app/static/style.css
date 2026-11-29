@@ -54,6 +54,8 @@ h4 { margin:0 0 4px; font-size:17px; }
 .service .toggle { flex:1; min-width:0; display:flex; align-items:center; gap:10px; padding:4px 0; font:inherit; text-align:left; color:inherit; background:none; border:0; border-radius:8px; cursor:pointer; }
 .icons { display:flex; flex:none; gap:4px; }
 .details { padding:4px 0; }
+.summary { margin:0; font-size:13px; color:var(--soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+.summary .wide { display:none; } .service .summary a { display:inline; }
 .service a { display:block; font-size:13.5px; overflow-wrap:anywhere; text-decoration:none; } .service a:hover { text-decoration:underline; }
 .where { flex:none; font-size:12px; padding:3px 10px; border-radius:99px; background:var(--field); color:var(--soft); }
 .where.outside { color:var(--accent); font-weight:600; }
@@ -103,4 +105,5 @@ label.warning { color:var(--red); }
   .theme { position:static; box-shadow:none; }
   .tiles { grid-template-columns:repeat(4, minmax(0,1fr)); gap:16px; margin-bottom:16px; }
   .service .toggle h4 { flex:0 1 220px; }
+  .service .summary .wide { display:inline; } .details > a { display:none; }
 }

@@ -86,9 +86,9 @@ def check_cloudflare(run, cf, domain, name, hosts, npm_address):
         return run.note(str(e), "warn")
     service = next((s for s in services if s["host"] == name), None)
     if not service or service["where"] != "outside":
-        return run.note("Niet van buiten ingesteld in de tunnel.", "ok")
+        return run.note("Niet extern gepubliceerd via de tunnel.", "ok")
     for problem in service["problems"]:
         run.note(problem["text"], "failed" if problem["level"] == "bad" else "warn")
     if not service["problems"]:
-        run.note("Tunnel, DNS en inlogscherm staan goed.", "ok")
-    run.note("Of het van buiten echt werkt, kan Gate vanaf thuis niet testen.", "warn")
+        run.note("Tunnel, DNS en toegang zijn correct.", "ok")
+    run.note("De externe bereikbaarheid kan niet vanuit het eigen netwerk worden getest.", "warn")

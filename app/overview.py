@@ -4,7 +4,7 @@ from fnmatch import fnmatchcase
 from urllib.parse import urlsplit
 
 CERT_WARN_DAYS = 21
-TUNNEL_STATES = {"healthy": ("ok", "Verbonden"), "degraded": ("warn", "Wankel"),
+TUNNEL_STATES = {"healthy": ("ok", "Verbonden"), "degraded": ("warn", "Instabiel"),
                  "down": ("bad", "Niet verbonden"), "inactive": ("warn", "Nooit verbonden")}
 
 
@@ -113,7 +113,7 @@ def login_info(name, apps):
     if policy and policy.get("id"):  # een gedeelde regel werkt ook door op andere inlogschermen
         for other in apps:
             if any(p.get("id") == policy["id"] for p in other.get("policies") or []):
-                covers.update(destinations(other) or [other.get("name") or "ander inlogscherm"])
+                covers.update(destinations(other) or [other.get("name") or "andere toegangscontrole"])
     info = {"mode": "edit" if policy and app.get("id") else "manual", "app_id": app.get("id"), "own": own,
             "shared": sorted(covers - {name}),
             "removable": own and bool(app.get("id")) and set(destinations(app)) == {name},
@@ -176,7 +176,7 @@ def build(domain, tunnels, dns, apps, hosts, npm_address, paused=()):
             online = (proxy.get("meta") or {}).get("nginx_online")
             npm = "ok" if enabled and online is not False else "bad"
             if outside and via_npm and not enabled:
-                problems.append(("bad", "Staat uit in NPM, dus van buiten werkt hij niet."))
+                problems.append(("bad", "Uitgeschakeld in NPM en daardoor niet extern bereikbaar."))
             elif enabled and online is False:
                 problems.append(("bad", "NPM meldt een fout in deze host."))
         elif hosts is None:
@@ -202,9 +202,9 @@ def build(domain, tunnels, dns, apps, hosts, npm_address, paused=()):
             dns_state = "none"
         elif routes_known and name in orphans:
             dns_state = "bad"
-            problems.append(("warn", "Overgebleven DNS-record: wijst naar een tunnel, maar er is geen route."
+            problems.append(("warn", "Verweesd DNS-record: wijst naar een tunnel zonder route."
                              if any(r.get("content", "").lower() in tunnel_targets for r in records[name])
-                             else "Overgebleven DNS-record: wijst naar een tunnel die niet meer bestaat."))
+                             else "Verweesd DNS-record: wijst naar een niet-bestaande tunnel."))
         else:
             dns_state = "unknown" if not routes_known and name in orphans else "none"
 
@@ -213,11 +213,11 @@ def build(domain, tunnels, dns, apps, hosts, npm_address, paused=()):
         if outside:
             lock = "unknown" if apps is None else protection(name, apps)
             if lock == "none":
-                problems.insert(0, ("bad", "Van buiten bereikbaar zonder Cloudflare-inlogscherm."))
+                problems.insert(0, ("bad", "Extern bereikbaar zonder Cloudflare-toegangscontrole."))
             elif lock == "open":
-                problems.insert(0, ("bad", "Het inlogscherm laat iedereen door."))
+                problems.insert(0, ("bad", "De toegangscontrole laat iedereen door."))
             elif lock == "partly":
-                problems.append(("warn", "Heeft een uitzondering op het inlogscherm."))
+                problems.append(("warn", "Heeft een uitzondering op de toegangscontrole."))
 
         where = "outside" if outside else "off" if off else "home" if routes_known and proxy is not None else \
             "orphan" if routes_known else "unknown"

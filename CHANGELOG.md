@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 0.6.3 (2026-11-29)
+
+- “Inlogscherm” heet nu “Toegang”: Toegang instellen en Toegang wijzigen
+- Zakelijkere termen, zoals Extern, Intern, Uitschakelen, Meldingen en Noodstop
+- Tweede regel per dienst met inlog, IP-adres en poort; op brede schermen ook de naam
+
 ## 0.6.2 (2026-11-29)
 
 - Overzicht laadt sneller: alles wordt tegelijk opgehaald

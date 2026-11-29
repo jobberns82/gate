@@ -99,7 +99,7 @@ def make_handler(app):
                 if path == "/api/health":
                     return self.send(200, {"ok": True})
                 if self.from_internet():
-                    return self.send(403, {"error": "Gate is alleen thuis bereikbaar."})
+                    return self.send(403, {"error": "Gate is alleen via het lokale netwerk bereikbaar."})
                 if path in FILES:
                     name = FILES[path]
                     with open(os.path.join(STATIC, name), "rb") as f:
@@ -127,7 +127,7 @@ def make_handler(app):
         def do_POST(self):
             path = urlsplit(self.path).path
             if self.from_internet():
-                return self.send(403, {"error": "Gate is alleen thuis bereikbaar."})
+                return self.send(403, {"error": "Gate is alleen via het lokale netwerk bereikbaar."})
             # Weert verzoeken die een andere website namens jou probeert te sturen.
             origin = self.headers.get("Origin")
             if (self.headers.get_content_type() != "application/json"

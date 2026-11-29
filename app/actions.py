@@ -12,10 +12,10 @@ from .clients import ApiError, Cloudflare, Npm
 from .overview import best_match, certificates, in_domain, login_info, protection, usable_policy
 
 log = logging.getLogger("gate")
-TITLES = {"add": "Dienst toegevoegd", "edit": "Dienst bewerkt", "enable": "Dienst aangezet",
-          "disable": "Dienst uitgezet", "delete": "Dienst verwijderd", "revoke": "Overal uitgelogd",
-          "login": "Inlogscherm opgeslagen", "unlock": "Inlogscherm weggehaald",
-          "stop": "Noodknop: alles uit", "resume": "Alles weer aangezet", "check": None}
+TITLES = {"add": "Dienst toegevoegd", "edit": "Dienst bewerkt", "enable": "Dienst ingeschakeld",
+          "disable": "Dienst uitgeschakeld", "delete": "Dienst verwijderd", "revoke": "Sessies ingetrokken",
+          "login": "Toegang opgeslagen", "unlock": "Toegangscontrole verwijderd",
+          "stop": "Noodstop geactiveerd", "resume": "Alles opnieuw ingeschakeld", "check": None}
 
 
 class Paused:
@@ -113,7 +113,7 @@ def emails(value):
 
 def duration(value):
     if value not in DURATIONS:
-        raise Stop("Kies hoe lang iemand ingelogd blijft.")
+        raise Stop("Kies een sessieduur.")
     return value
 
 
@@ -124,17 +124,17 @@ def rules(addresses):
 def chosen_policy(cf, account, number):
     found = next((p for p in cf.access_policies(account) if p.get("id") == number), None)
     if not found or not usable_policy(found):
-        raise Stop("Deze lijst kan niet gebruikt worden. Ververs het overzicht.")
+        raise Stop("Deze policy kan niet worden gebruikt. Ververs het overzicht.")
     return found
 
 
 def create_login(run, cf, account, name, addresses, length, existing=None):
     """Nieuw inlogscherm voor precies deze naam: eerst de regel (of een bestaande), dan het scherm."""
-    policy = existing["id"] if existing else run.do("Lijst met wie erin mag aangemaakt",
+    policy = existing["id"] if existing else run.do("Toegangsbeleid aangemaakt",
                     lambda: cf.access("POST", account, "policies",
                                       {"name": f"Gate: {name}", "decision": "allow", "include": rules(addresses)})["id"],
                     lambda number: cf.access("DELETE", account, f"policies/{number}"))
-    run.do("Inlogscherm aangemaakt",
+    run.do("Toegangscontrole aangemaakt",
            lambda: cf.access("POST", account, "apps", {
                "name": name, "type": "self_hosted", "domain": name,
                "destinations": [{"type": "public", "uri": name}], "session_duration": length,
@@ -147,7 +147,7 @@ def change_login(run, cf, account, info, addresses, length):
     app = cf.access("GET", account, f"apps/{info['app_id']}")
     links = app.get("policies") or []
     if len(links) != 1:
-        raise Stop("Dit inlogscherm is net gewijzigd. Ververs het overzicht.")
+        raise Stop("De toegang is net gewijzigd. Ververs het overzicht.")
     link = links[0]
     path = f"policies/{link['id']}" if link.get("reusable") else f"apps/{info['app_id']}/policies/{link['id']}"
     old = cf.access("GET", account, path)
@@ -156,23 +156,23 @@ def change_login(run, cf, account, info, addresses, length):
     new_length = length if length != info["duration"] else None
     if new_length:
         if not link.get("reusable"):
-            raise Stop("De duur van dit oudere inlogscherm kan Gate niet wijzigen. Kies “Niet wijzigen”.")
+            raise Stop("Gate kan bij deze oudere toegangscontrole de duur niet wijzigen. Kies “Niet wijzigen”.")
         if old_policy.get("session_duration") and not info["shared"]:
             new_policy["session_duration"] = new_length
     if new_policy != old_policy:
-        run.do("Wie erin mag is aangepast" if new_policy["include"] != old_policy.get("include")
-               else "Duur van de regel aangepast",
+        run.do("Toegestane gebruikers aangepast" if new_policy["include"] != old_policy.get("include")
+               else "Sessieduur van de policy aangepast",
                lambda: cf.access("PUT", account, path, new_policy),
                lambda _: cf.access("PUT", account, path, old_policy))
     if new_length:
         old_app = {k: v for k, v in app.items() if k not in APP_FIXED}
         old_app["policies"] = [{"id": link["id"], "precedence": link.get("precedence") or 1}]
-        run.do("Duur van het inloggen aangepast",
+        run.do("Sessieduur aangepast",
                lambda: cf.access("PUT", account, f"apps/{info['app_id']}",
                                  {**old_app, "session_duration": new_length}),
                lambda _: cf.access("PUT", account, f"apps/{info['app_id']}", old_app))
         if old_policy.get("session_duration") and info["shared"]:
-            run.note("Let op: de gedeelde regel heeft een eigen duur. Die gaat voor.")
+            run.note("Let op: de gedeelde policy heeft een eigen sessieduur, die voorrang heeft.")
     if not run.steps:
         run.note("Er was niets te wijzigen.", "ok")
 
@@ -240,9 +240,9 @@ class World:
     def require_lock(self, name, allow_open):
         level = protection(name, self.cf.access_apps(self.account))
         if level != "locked" and not allow_open:
-            why = {"none": "Er staat geen Cloudflare-inlogscherm voor", "open": "Het inlogscherm laat iedereen door bij",
-                   "partly": "Het inlogscherm heeft een uitzondering bij",
-                   "unknown": "Gate kan het inlogscherm niet beoordelen van"}[level]
+            why = {"none": "Er staat geen Cloudflare-toegangscontrole voor", "open": "De toegangscontrole laat iedereen door bij",
+                   "partly": "De toegangscontrole heeft een uitzondering bij",
+                   "unknown": "Gate kan de toegang niet beoordelen van"}[level]
             raise Stop(f"{why} {name}. Er is niets gewijzigd.", needs_open=True)
 
     def dns_plan(self, name, tunnel):
@@ -333,7 +333,7 @@ class Actions:
         if world.routed(name):
             raise Stop(f"{name} staat al in de tunnel.")
         if self.paused.get(name) or self.stops.get(name):
-            raise Stop(f"{name} is uitgezet. Gebruik de knop Aanzetten.")
+            raise Stop(f"{name} is uitgeschakeld. Gebruik de knop Inschakelen.")
         if body.get("outside") is True:
             self._add_outside(run, body, world, name)
         else:
@@ -349,7 +349,7 @@ class Actions:
         chosen = str(body.get("certificate") or "")
         secure = chosen != "none"
         if not secure and body.get("outside") is True:
-            raise Stop("Van buiten bereikbaar kan alleen met een certificaat.")
+            raise Stop("Externe publicatie vereist een certificaat.")
         fitting = [c for c in certificates(world.certs, [], world.domain)
                    if c["days"] >= 0 and any(d.lower() == name or d.lower() == f"*.{world.domain}"
                                              for d in c["domains"])]
@@ -373,13 +373,13 @@ class Actions:
         why = world.public_path(name)
         if why:
             if body.get("allow_open") is not True:
-                if why.startswith("Een wildcardroute"):  # daar kan een inlogscherm voor staan
+                if why.startswith("Een wildcardroute"):  # daar kan toegangscontrole voor staan
                     world.require_lock(name, False)
                 else:
                     raise Stop(f"{why} {name}. Er is niets gewijzigd.", needs_open=True)
-            run.note(f"Let op: {why.lower()} deze naam, dus hij is mogelijk niet alleen thuis bereikbaar.")
+            run.note(f"Let op: {why.lower()} deze naam, dus de dienst is mogelijk ook extern bereikbaar.")
         run.do("Proxy host in NPM aangemaakt", lambda: world.npm.create_host(host), world.npm.delete_host)
-        run.note(f"Werkt de naam thuis nog niet? Laat {name} in je thuis-DNS (zoals AdGuard Home) "
+        run.note(f"Werkt de naam intern nog niet? Laat {name} in je thuis-DNS (zoals AdGuard Home) "
                  f"naar {world.npm_ip} wijzen.", "ok")
 
     def _add_outside(self, run, body, world, name):
@@ -392,7 +392,7 @@ class Actions:
         tunnel = best[0]
         existing = world.proxies(name)
         if existing and not existing[0].get("enabled"):
-            raise Stop("De proxy host in NPM staat uit. Zet hem daar eerst aan.")
+            raise Stop("De proxy host in NPM staat uit. Schakel die daar eerst in.")
         host = None if existing else self._new_host(body, world, name)
         world.dns_plan(name, tunnel["id"])
         login = None
@@ -403,10 +403,10 @@ class Actions:
             login = addresses, duration(body.get("duration")), policy
             apps = world.cf.access_apps(world.account)
             if login_info(name, apps).get("own"):
-                raise Stop(f"{name} heeft al een eigen inlogscherm. Laat de e-mailadressen leeg.")
+                raise Stop(f"{name} heeft al eigen toegangscontrole. Laat de e-mailadressen leeg.")
             planned = {"domain": name, "policies": [login[2] or {"decision": "allow", "include": rules(login[0])}]}
             if protection(name, apps + [planned]) != "locked" and body.get("allow_open") is not True:
-                raise Stop(f"Voor {name} bestaat een uitzondering op het inlogscherm. Er is niets gewijzigd.",
+                raise Stop(f"Voor {name} bestaat een uitzondering op de toegangscontrole. Er is niets gewijzigd.",
                            needs_open=True)
         else:
             world.require_lock(name, body.get("allow_open") is True)
@@ -438,7 +438,7 @@ class Actions:
             raise Stop("Gate vindt niet precies één tunnel met deze route.")
         tunnel = found[0]["id"]
         self.paused.set(name, {"tunnel": tunnel, "rules": named(found[0]["ingress"], name)})
-        run.do("Tunnelroute weggehaald", lambda: world.change_routes(
+        run.do("Tunnelroute verwijderd", lambda: world.change_routes(
             tunnel, lambda i: [r for r in i if (r.get("hostname") or "").lower() != name]))
         self.stops.set(name, None)
         if any(best_match(name, {(r.get("hostname") or "").lower()}) for r in found[0]["ingress"]
@@ -452,10 +452,10 @@ class Actions:
         if not saved:
             parts = (self.stops.get(name) or {}).get("parts") or []
             if len(parts) > 1:
-                raise Stop("Deze naam stond in meer tunnels. Gebruik Alles weer aanzetten.")
+                raise Stop("Deze naam stond in meer tunnels. Gebruik Alles opnieuw inschakelen.")
             saved = parts[0] if parts else None
         if not saved:
-            raise Stop("Gate heeft voor deze naam geen uitgezette route.")
+            raise Stop("Gate heeft voor deze naam geen uitgeschakelde route.")
         if world.routed(name):
             self.paused.set(name, None)
             self.stops.set(name, None)
@@ -476,7 +476,7 @@ class Actions:
         world, failed = World(self.config.get(), use_npm=False), False
         for tunnel in world.tunnels:
             if tunnel["ingress"] is None:
-                run.note(f"Tunnel {tunnel.get('name')} kan Gate niet wijzigen. Zet die zelf uit.", "failed")
+                run.note(f"Tunnel {tunnel.get('name')} kan Gate niet wijzigen. Schakel die handmatig uit.", "failed")
                 failed = True
                 continue
             found = {}
@@ -490,7 +490,7 @@ class Actions:
                 for name, part in found.items():  # eerst bewaren, dan pas weghalen
                     others = [x for x in (self.stops.get(name) or {}).get("parts", []) if x["tunnel"] != tunnel["id"]]
                     self.stops.set(name, {"parts": others + [part]})
-                run.do(f"{len(found)} namen van buiten uitgezet in tunnel {tunnel.get('name')}",
+                run.do(f"{len(found)} namen extern uitgeschakeld in tunnel {tunnel.get('name')}",
                        lambda: world.change_routes(tunnel["id"], lambda i: [
                            r for r in i if (r.get("hostname") or "").lower() not in found]))
             except (Stop, ApiError) as e:
@@ -502,19 +502,19 @@ class Actions:
                 run.note(f"Tunnel {tunnel.get('name')} stuurt al het overige nog door. Controleer die regel in Cloudflare.",
                          "warn")
         if failed:
-            raise Stop("Niet alles kon uitgezet worden. Controleer Cloudflare.")
+            raise Stop("Niet alles kon worden uitgeschakeld. Controleer Cloudflare.")
         if not run.steps:
-            run.note("Er stond niets van buiten open via de tunnel.", "ok")
+            run.note("Er waren geen externe tunnelroutes.", "ok")
 
     def resume(self, run, body):
         world = World(self.config.get(), use_npm=False)
         names = sorted(self.stops.names())
         if not names:
-            raise Stop("De noodknop heeft niets uitgezet.")
+            raise Stop("Er is niets door de noodstop uitgeschakeld.")
         apps = world.cf.access_apps(world.account)
         unlocked = [n for n in names if protection(n, apps) != "locked"]
         if unlocked and body.get("allow_open") is not True:
-            raise Stop(f"Zonder volledig inlogscherm: {', '.join(unlocked)}. Er is niets gewijzigd.", needs_open=True)
+            raise Stop(f"Zonder volledige toegangscontrole: {', '.join(unlocked)}. Er is niets gewijzigd.", needs_open=True)
         parts = [part for n in names for part in self.stops.get(n)["parts"]]
         known = {t["id"] for t in world.tunnels}
         for tunnel in sorted({p["tunnel"] for p in parts}):
@@ -564,7 +564,7 @@ class Actions:
         choice = str(body.get("certificate") or "")
         if choice == "none":
             if world.routed(name) or others:
-                raise Stop("Zonder certificaat kan alleen bij een dienst die niet van buiten bereikbaar is.")
+                raise Stop("Zonder certificaat is alleen mogelijk bij een interne dienst.")
             wanted.update(certificate_id=0, ssl_forced=False, http2_support=False)
         elif choice:
             fits = [c for c in certificates(world.certs, [], world.domain) if str(c["id"]) == choice
@@ -646,7 +646,7 @@ class Actions:
         apps = cf.access_apps(account)
         info = login_info(name, apps)
         if (info.get("app_id") or "") != str(body.get("app_id") or ""):
-            raise Stop("Het inlogscherm is intussen veranderd. Ververs het overzicht en probeer opnieuw.")
+            raise Stop("De toegang is intussen veranderd. Ververs het overzicht en probeer opnieuw.")
         return cf, account, name, apps, info
 
     def login(self, run, body):
@@ -659,7 +659,7 @@ class Actions:
             return
         addresses = emails(body.get("emails"))
         if info["mode"] != "edit":
-            raise Stop("Dit inlogscherm heeft eigen instellingen. Pas het in Cloudflare aan.")
+            raise Stop("Deze toegangscontrole heeft eigen instellingen. Pas die in Cloudflare aan.")
         if info["shared"] and body.get("shared_ok") is not True:
             raise Stop(f"Dit geldt ook voor {', '.join(info['shared'])}. Vink aan dat dit de bedoeling is.")
         length = body.get("duration") or info["duration"]
@@ -672,18 +672,18 @@ class Actions:
         if str(body.get("confirm") or "").strip().lower() != name:
             raise Stop("De getypte naam klopt niet. Er is niets verwijderd.")
         if not info.get("removable"):
-            raise Stop("Dit inlogscherm geldt niet alleen voor deze naam. Pas het in Cloudflare aan.")
+            raise Stop("Deze toegangscontrole geldt niet alleen voor deze naam. Pas die in Cloudflare aan.")
         app = next(a for a in apps if a.get("id") == info["app_id"])
-        run.do("Inlogscherm verwijderd", lambda: cf.access("DELETE", account, f"apps/{app['id']}"))
+        run.do("Toegangscontrole verwijderd", lambda: cf.access("DELETE", account, f"apps/{app['id']}"))
         for policy in app.get("policies") or []:
             used = any(p.get("id") == policy.get("id") for other in apps if other is not app
                        for p in other.get("policies") or [])
             if policy.get("reusable") and policy.get("name") == f"Gate: {name}" and not used:
                 try:
-                    run.do("Bijbehorende lijst opgeruimd",
+                    run.do("Bijbehorende policy verwijderd",
                            lambda: cf.access("DELETE", account, f"policies/{policy['id']}"))
                 except ApiError:
-                    run.note("De lijst bleef staan in Cloudflare. Dat kan geen kwaad.")
+                    run.note("De policy is in Cloudflare behouden.")
 
     def revoke(self, run, body):
         cfg = self.config.get()
@@ -696,4 +696,4 @@ class Actions:
             raise Stop("Vul een geldig e-mailadres in.")
         cf = Cloudflare(cfg["cf_token"])
         _, account = cf.zone(cfg["domain"])
-        run.do(f"{email} overal uitgelogd", lambda: cf.revoke(account, email))
+        run.do(f"Sessies van {email} ingetrokken", lambda: cf.revoke(account, email))

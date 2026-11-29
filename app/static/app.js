@@ -33,14 +33,14 @@ const empty = (text) => el("p", "empty", text);
 function hero() {
   const bad = data.attention.filter((a) => a.level === "bad").length, warn = data.attention.length - bad;
   const down = data.tunnels.length && data.tunnels.every((t) => t.state === "bad");
-  let color = "green", title = "Alles in orde", text = "Tunnel verbonden en niets dat aandacht vraagt.";
-  if (data.missing.length) { color = "grey"; title = "Nog instellen"; text = `Vul bij Instellingen in: ${data.missing.join(", ")}.`; }
-  else if (data.stopped) { color = "orange"; title = "Noodknop gebruikt"; text = `${data.stopped === 1 ? "1 naam staat" : `${data.stopped} namen staan`} nog uit.`; }
-  else if (down) { color = "red"; title = "Tunnel niet verbonden"; text = "Je diensten zijn van buiten niet bereikbaar."; }
-  else if (bad) { color = "red"; title = "Kijk even mee"; text = `${bad === 1 ? "1 dringend punt" : `${bad} dringende punten`}${warn ? ` en ${warn === 1 ? "1 klein punt" : `${warn} kleine punten`}` : ""}.`; }
-  else if (!data.complete) { color = "grey"; title = "Niet alles gelezen"; text = "Daarom kan Gate niet zeggen of alles klopt."; }
+  let color = "green", title = "Alles operationeel", text = "Tunnel verbonden, geen meldingen.";
+  if (data.missing.length) { color = "grey"; title = "Configuratie vereist"; text = `Ontbreekt bij Instellingen: ${data.missing.join(", ")}.`; }
+  else if (data.stopped) { color = "orange"; title = "Noodstop actief"; text = `${data.stopped === 1 ? "1 naam is" : `${data.stopped} namen zijn`} uitgeschakeld.`; }
+  else if (down) { color = "red"; title = "Tunnel niet verbonden"; text = "Diensten zijn extern niet bereikbaar."; }
+  else if (bad) { color = "red"; title = "Actie vereist"; text = `${bad === 1 ? "1 kritieke melding" : `${bad} kritieke meldingen`}${warn ? ` en ${warn === 1 ? "1 waarschuwing" : `${warn} waarschuwingen`}` : ""}.`; }
+  else if (!data.complete) { color = "grey"; title = "Gegevens onvolledig"; text = "De status kan niet volledig worden vastgesteld."; }
   else if (!data.tunnels.length) { color = "orange"; title = "Geen tunnel gevonden"; text = "Controleer het token en het account."; }
-  else if (warn) { color = "orange"; title = "Bijna in orde"; text = `${warn === 1 ? "1 klein punt" : `${warn} kleine punten`} om na te kijken.`; }
+  else if (warn) { color = "orange"; title = "Controle aanbevolen"; text = `${warn === 1 ? "1 waarschuwing" : `${warn} waarschuwingen`}.`; }
   $("hero").className = `card hero ${color}`;
   $("hero").querySelector("h2").textContent = title;
   $("hero").querySelector("p").textContent = text;
@@ -57,7 +57,7 @@ function render() {
   $("countOutside").textContent = count(known.tunnels, data.services.filter((s) => s.where === "outside"));
   $("countHome").textContent = count(known.tunnels && known.hosts, data.services.filter((s) => s.where === "home"));
   $("countAttention").textContent = data.attention.length || data.complete ? String(data.attention.length) : "–";
-  for (const [id, one, many] of [["countOutside", "dienst", "diensten"], ["countHome", "dienst", "diensten"], ["countAttention", "punt", "punten"]]) {
+  for (const [id, one, many] of [["countOutside", "dienst", "diensten"], ["countHome", "dienst", "diensten"], ["countAttention", "melding", "meldingen"]]) {
     $(id).nextElementSibling.textContent = $(id).textContent === "1" ? one : many;
   }
   const cert = data.certificates.find((c) => c.in_use);
@@ -66,19 +66,19 @@ function render() {
 
   $("attention").replaceChildren(...(data.attention.length
     ? data.attention.map((a) => row(a.level, a.title, a.text))
-    : [empty(data.complete ? "Niets om na te kijken." : "Nog niet te beoordelen.")]));
+    : [empty(data.complete ? "Geen meldingen." : "Status nog niet beschikbaar.")]));
   $("tunnels").replaceChildren(...(data.tunnels.length ? data.tunnels.map((t) => row(t.state, t.name,
     t.label + (t.since ? ` sinds ${when(t.since)}` : ""), t.connections ? `${t.connections} verbindingen` : ""))
-    : [empty(known.tunnels ? "Geen tunnel gevonden." : "Niet uitgelezen.")]));
+    : [empty(known.tunnels ? "Geen tunnel gevonden." : "Niet beschikbaar.")]));
   $("certs").replaceChildren(...(data.certificates.length ? data.certificates.map((c) => row(c.state, c.name,
     `Geldig tot ${new Date(c.expires).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" })}`,
-    c.in_use ? "" : "niet in gebruik")) : [empty(known.certs ? "Geen certificaat gevonden." : "Niet uitgelezen.")]));
+    c.in_use ? "" : "niet in gebruik")) : [empty(known.certs ? "Geen certificaat gevonden." : "Niet beschikbaar.")]));
 
-  $("loginList").replaceChildren(...(data.logins === null ? [empty("Niet uitgelezen.")]
+  $("loginList").replaceChildren(...(data.logins === null ? [empty("Niet beschikbaar.")]
     : data.logins.length ? data.logins.map((l) => row(l.allowed ? "ok" : "bad", l.email,
       `${l.allowed ? (l.action === "logout" ? "Uitgelogd" : "Toegelaten") : "Geweigerd"} · ${l.app}`,
       `${when(l.time)}${l.ip ? ` · ${l.ip}` : ""}`))
-    : [empty("Nog geen pogingen.")]));
+    : [empty("Geen inlogpogingen.")]));
   $("emails").replaceChildren(...[...new Set((data.logins || []).map((l) => l.email))].filter((e) => e.includes("@"))
     .map((e) => { const option = el("option"); option.value = e; return option; }));
   $("addButton").hidden = data.demo || !data.complete;
@@ -87,9 +87,9 @@ function render() {
   renderServices();
 }
 
-const CHIPS = { ok: "goed", bad: "fout", none: "niet", skip: "niet nodig", unknown: "onbekend" };
-const WHERE = { off: "Uitgezet", outside: "Van buiten", home: "Alleen thuis", orphan: "Overgebleven", unknown: "Onbekend" };
-const LOCKS = { locked: "Inlogscherm", none: "Geen inlogscherm", open: "Open voor iedereen", partly: "Deels open", unknown: "Inlogscherm onbekend" };
+const CHIPS = { ok: "in orde", bad: "fout", none: "niet aanwezig", skip: "niet van toepassing", unknown: "onbekend" };
+const WHERE = { off: "Uitgeschakeld", outside: "Extern", home: "Intern", orphan: "Verweesd", unknown: "Onbekend" };
+const LOCKS = { locked: "Beveiligd", none: "Onbeveiligd", open: "Openbaar", partly: "Deels openbaar", unknown: "Beveiliging onbekend" };
 
 function button(text, className, onClick) {
   const node = el("button", className, text);
@@ -129,12 +129,12 @@ function rowIcons(s) {
 function actionsFor(s) {
   if (!editable(s)) return null;
   const items = [];
-  if (s.where === "outside" && s.exact) items.push(button("Uitzetten", "secondary", () => askDisable(s)));
-  if (s.where === "off") items.push(button("Aanzetten", "primary", () => askEnable(s)));
-  if (s.where === "home") items.push(button("Van buiten aanzetten", "secondary", () => askAdd(s)));
+  if (s.where === "outside" && s.exact) items.push(button("Uitschakelen", "secondary", () => askDisable(s)));
+  if (s.where === "off") items.push(button("Inschakelen", "primary", () => askEnable(s)));
+  if (s.where === "home") items.push(button("Extern publiceren", "secondary", () => askAdd(s)));
   // Een scherm met eigen instellingen blijft van Cloudflare; een eigen scherm ernaast kan wel.
   if (s.login && s.where !== "orphan" && (s.login.mode !== "manual" || !s.login.own)) {
-    items.push(button(s.login.mode === "new" ? "Inlogscherm maken" : "Inlogscherm bewerken", "secondary", () => askLogin(s)));
+    items.push(button(s.login.mode === "new" ? "Toegang instellen" : "Toegang wijzigen", "secondary", () => askLogin(s)));
   }
   return items.length ? el("div", "buttons", ...items) : null;
 }
@@ -164,7 +164,7 @@ function ask({ title, text, ok, path, body, fields = [], confirm = "" }) {
   form.own.onchange = null;
   policies(fields.includes("add"));
   $("emailsHelp").textContent = fields.includes("add")
-    ? "Eén e-mailadres per regel. Leeg laten als er al een inlogscherm voor geldt." : "Eén e-mailadres per regel.";
+    ? "Eén e-mailadres per regel. Leeg laten bij bestaande toegangscontrole." : "Eén e-mailadres per regel.";
   durations();
   $("openField").hidden = true;
   $("confirmField").hidden = !confirm;
@@ -177,7 +177,7 @@ function ask({ title, text, ok, path, body, fields = [], confirm = "" }) {
 // Keuze tussen zelf adressen typen en een lijst die al in Cloudflare staat.
 function policies(adding) {
   const select = $("dialogForm").policy;
-  const options = [["", adding ? "Zelf invullen" : "Zelf e-mailadressen invullen"],
+  const options = [["", "E-mailadressen invoeren"],
     ...data.policies.map((p) => [p.id, p.emails.length ? `${p.name} (${p.emails.join(", ")})` : p.name])];
   select.replaceChildren(...options.map(([value, text]) => { const o = el("option", "", text); o.value = value; return o; }));
   $("policyField").hidden = !data.policies.length;
@@ -198,7 +198,7 @@ const fitting = (name) => data.certificates.filter((c) => c.days >= 0
 function askEdit(s) {
   const proxy = s.proxy;
   ask({ title: `${s.label} bewerken`, ok: "Opslaan", path: "edit", fields: ["add"],
-    text: "Alleen de proxy host in NPM verandert. Tunnel, DNS en inlogscherm blijven zoals ze zijn.",
+    text: "Alleen de proxy host in NPM wordt aangepast. Tunnel, DNS en toegang blijven ongewijzigd.",
     body: (f) => ({ host: s.host, port: f.port.value, address: f.host.value, scheme: f.scheme.value,
       websockets: f.websockets.checked, certificate: f.certificate.value, shared_ok: f.shared_ok.checked }) });
   const form = $("dialogForm");
@@ -209,21 +209,21 @@ function askEdit(s) {
   if (s.where === "home" && !proxy.others.length) options.push(["none", "Geen certificaat (alleen http)"]);
   setOptions(form.certificate, options, "");
   $("sharedField").hidden = !proxy.others.length;
-  $("sharedText").textContent = `Dit geldt ook voor ${proxy.others.join(", ")}. Dat is de bedoeling.`;
+  $("sharedText").textContent = `Dit geldt ook voor ${proxy.others.join(", ")}. Ik bevestig deze wijziging.`;
 }
 
 function askCheck(s) {
   ask({ title: `${s.label} controleren`, ok: "Opnieuw", path: "check", body: () => ({ host: s.host }),
-    text: `Gate kijkt of ${s.host} goed bereikbaar is. Er verandert niets.` });
+    text: `Controle van de bereikbaarheid van ${s.host}. Er wordt niets gewijzigd.` });
   $("dialogCancel").textContent = "Sluiten";
   $("dialogForm").requestSubmit();
 }
 
-const askStop = () => ask({ title: "Noodknop", ok: "Alles uitzetten", path: "stop", confirm: "stop",
-  text: `Gate haalt alle tunnelroutes van ${data.domain} weg. Niets onder dit domein is dan nog via de tunnel bereikbaar. Je kunt alles daarna weer aanzetten.`,
+const askStop = () => ask({ title: "Noodstop", ok: "Alles uitschakelen", path: "stop", confirm: "stop",
+  text: `Alle tunnelroutes van ${data.domain} worden verwijderd, waarna het domein niet meer via de tunnel bereikbaar is. De routes worden bewaard en kunnen worden hersteld.`,
   body: (f) => ({ confirm: f.confirm.value }) });
-const askResume = () => ask({ title: "Alles weer aanzetten", ok: "Aanzetten", path: "resume", body: () => ({}),
-  text: "Gate zet de routes terug die de noodknop heeft weggehaald. Diensten die je los hebt uitgezet blijven uit." });
+const askResume = () => ask({ title: "Alles opnieuw inschakelen", ok: "Inschakelen", path: "resume", body: () => ({}),
+  text: "De door de noodstop verwijderde routes worden hersteld. Afzonderlijk uitgeschakelde diensten blijven uit." });
 
 async function loadLog() {
   try {
@@ -236,7 +236,7 @@ async function loadLog() {
 }
 
 function askAdd(service) {
-  ask({ title: service ? "Van buiten aanzetten" : "Dienst toevoegen", text: "", ok: service ? "Aanzetten" : "Toevoegen", path: "add", fields: ["add"],
+  ask({ title: service ? "Extern publiceren" : "Dienst toevoegen", text: "", ok: service ? "Publiceren" : "Toevoegen", path: "add", fields: ["add"],
     body: (f) => ({ outside: f.outside.checked, name: f.elements.name.value, port: f.port.value, scheme: f.scheme.value, host: f.host.value,
       websockets: f.websockets.checked, certificate: f.certificate.value, policy: f.policy.value,
       emails: f.policy.value ? "" : f.emails.value, duration: f.duration.value }) });
@@ -256,8 +256,8 @@ function askAdd(service) {
     $("loginFields").hidden = !outside;
     $("openField").hidden = true;
     form.allow_open.checked = false;
-    $("dialogText").textContent = outside ? "Gate regelt NPM, DNS en de tunnelroute. De dienst is daarna van buiten bereikbaar."
-      : "Alleen thuis: Gate maakt alleen de proxy host in NPM. In Cloudflare verandert niets.";
+    $("dialogText").textContent = outside ? "Gate configureert NPM, DNS en de tunnelroute. De dienst wordt extern bereikbaar."
+      : "Intern: alleen een proxy host in NPM. Cloudflare blijft ongewijzigd.";
   };
   $("outsideField").hidden = Boolean(service);
   form.outside.checked = Boolean(service);
@@ -284,10 +284,10 @@ function durations(current) {
 
 function askLogin(s) {
   const info = s.login, fresh = info.mode === "new" || info.mode === "manual";
-  ask({ title: fresh ? `Inlogscherm voor ${s.label}` : `Inlogscherm van ${s.label}`, ok: fresh ? "Maken" : "Opslaan",
+  ask({ title: `Toegang tot ${s.label}`, ok: fresh ? "Maken" : "Opslaan",
     path: "login", fields: ["login"],
-    text: fresh ? `Wie ${s.host} opent, moet eerst inloggen met een code per e-mail of je gewone inlogmethode bij Cloudflare.`
-      : "Pas aan wie erin mag en hoe lang iemand ingelogd blijft.",
+    text: fresh ? `Wie ${s.host} opent, moet eerst inloggen via Cloudflare Access.`
+      : "Beheer de toegestane gebruikers en de sessieduur.",
     body: (f) => ({ host: s.host, app_id: info.app_id || "", policy: $("policyField").hidden ? "" : f.policy.value,
       emails: !$("policyField").hidden && f.policy.value ? "" : f.emails.value, duration: f.duration.value,
       own: info.mode === "manual" || f.own.checked, shared_ok: f.shared_ok.checked }) });
@@ -303,7 +303,7 @@ function askLogin(s) {
     $("emailsField").hidden = false;
     durations(own ? "" : info.duration);
     $("sharedField").hidden = own || !info.shared.length;
-    $("sharedText").textContent = `Dit geldt ook voor ${info.shared.join(", ")}. Dat is de bedoeling.`;
+    $("sharedText").textContent = `Dit geldt ook voor ${info.shared.join(", ")}. Ik bevestig deze wijziging.`;
     $("dialogOk").textContent = own ? "Maken" : "Opslaan";
   };
   $("ownField").hidden = info.own;
@@ -312,18 +312,18 @@ function askLogin(s) {
   mode();
 }
 
-const askUnlock = (s) => ask({ title: `Inlogscherm van ${s.label} weghalen`, ok: "Weghalen", path: "unlock",
+const askUnlock = (s) => ask({ title: `Toegangscontrole van ${s.label} verwijderen`, ok: "Verwijderen", path: "unlock",
   confirm: s.host, body: (f) => ({ host: s.host, app_id: s.login.app_id, confirm: f.confirm.value }),
-  text: "Daarna geldt alleen nog een algemeen inlogscherm, als je dat hebt. Anders kan iedereen bij deze dienst zodra hij van buiten aan staat." });
+  text: "Daarna geldt alleen een eventuele algemene toegangscontrole. Zonder die controle is de dienst bij externe publicatie openbaar." });
 
-const askDisable = (s) => ask({ title: `${s.label} uitzetten`, ok: "Uitzetten", path: "disable",
-  text: `Gate haalt de tunnelroute weg. ${s.host} is dan niet meer van buiten bereikbaar. NPM en DNS blijven staan, dus aanzetten kan weer.`,
+const askDisable = (s) => ask({ title: `${s.label} uitschakelen`, ok: "Uitschakelen", path: "disable",
+  text: `De tunnelroute wordt verwijderd en ${s.host} is niet meer extern bereikbaar. NPM en DNS blijven behouden.`,
   body: () => ({ host: s.host }) });
-const askEnable = (s) => ask({ title: `${s.label} aanzetten`, ok: "Aanzetten", path: "enable",
-  text: `Gate zet de tunnelroute terug. ${s.host} is dan weer van buiten bereikbaar.`, body: () => ({ host: s.host }) });
+const askEnable = (s) => ask({ title: `${s.label} inschakelen`, ok: "Inschakelen", path: "enable",
+  text: `De tunnelroute wordt hersteld en ${s.host} is weer extern bereikbaar.`, body: () => ({ host: s.host }) });
 const askDelete = (s) => ask({ title: `${s.label} verwijderen`, ok: "Verwijderen", path: "delete", confirm: s.host,
   fields: s.npm === "none" || s.npm === "skip" ? [] : ["npm"],
-  text: "Gate verwijdert de tunnelroute en het DNS-record naar de tunnel. Dit kun je niet terugdraaien.",
+  text: "De tunnelroute en het bijbehorende DNS-record worden verwijderd. Dit kan niet ongedaan worden gemaakt.",
   body: (f) => ({ host: s.host, confirm: f.confirm.value, delete_npm: f.delete_npm.checked }) });
 
 const MARKS = { ok: "ok", failed: "bad", undone: "warn", skipped: "warn", warn: "note" };
@@ -368,8 +368,7 @@ function serviceCard(s) {
   }));
   const wrong = ["npm", "tunnel", "dns"].some((key) => s[key] === "bad" || s[key] === "unknown");
   const details = el("div", "details", link,
-    el("p", "meta", [s.lock ? LOCKS[s.lock] : "", s.forward ? `→ ${s.forward}` : "",
-      s.websockets ? "websockets aan" : ""].filter(Boolean).join(" · ")),
+    ...(s.websockets ? [el("p", "meta", "Websockets aan")] : []),
     ...(wrong ? [] : [chips]), ...[actionsFor(s)].filter(Boolean));
   const toggle = button("", "toggle", () => {
     if (!opened.delete(s.host)) opened.add(s.host);
@@ -378,8 +377,12 @@ function serviceCard(s) {
   toggle.append(el("h4", "", s.label), el("span", `where ${s.where}`, WHERE[s.where]));
   const show = () => { details.hidden = !opened.has(s.host); toggle.setAttribute("aria-expanded", String(!details.hidden)); };
   show();
+  // Tweede regel: wat past blijft zichtbaar, de naam alleen op brede schermen.
+  const summary = el("p", "summary", el("span", "wide", link.cloneNode(true), " · "),
+    [s.lock ? LOCKS[s.lock] : "", s.forward ? `→ ${s.forward}` : ""].filter(Boolean).join(" · ") || "Geen proxy host");
+  summary.addEventListener("click", (e) => { if (!e.target.closest("a")) toggle.click(); });
   return el("article", `card service ${level}`,
-    el("div", "service-head", toggle, ...[rowIcons(s)].filter(Boolean)),
+    el("div", "service-head", toggle, ...[rowIcons(s)].filter(Boolean)), summary,
     ...(wrong ? [chips] : []), ...s.problems.map((p) => el("p", `problem ${p.level}`, p.text)), details);
 }
 
@@ -503,8 +506,8 @@ $("dialogCancel").addEventListener("click", () => $("dialog").close());
 $("revokeForm").addEventListener("submit", (event) => {
   event.preventDefault();
   const email = event.target.email.value.trim();
-  ask({ title: "Overal uitloggen", ok: "Uitloggen", path: "revoke", body: () => ({ email }),
-    text: `${email} wordt bij alle diensten achter Cloudflare Access uitgelogd en moet opnieuw inloggen.` });
+  ask({ title: "Sessies intrekken", ok: "Intrekken", path: "revoke", body: () => ({ email }),
+    text: `${email} wordt bij alle diensten achter Cloudflare Access uitgelogd.` });
 });
 
 start().catch(() => { $("login").hidden = false; $("loginError").textContent = "Gate is niet bereikbaar."; });
