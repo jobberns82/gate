@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from .auth import write_private
 from .clients import ApiError, Cloudflare, Npm
-from .overview import best_match, certificates, in_domain, protection
+from .overview import best_match, certificates, in_domain, login_info, protection
 
 log = logging.getLogger("gate")
 
@@ -87,6 +87,82 @@ def insert_rules(ingress, name, rules):
 
 def named(ingress, name):
     return [r for r in ingress if (r.get("hostname") or "").lower() == name]
+
+
+DURATIONS = ("24h", "168h", "730h")
+APP_FIXED = ("id", "uid", "aud", "created_at", "updated_at")
+POLICY_FIXED = ("id", "uid", "account_id", "created_at", "updated_at", "app_count", "reusable")
+
+
+def emails(value):
+    found = list(dict.fromkeys(p.lower() for p in re.split(r"[\s,;]+", str(value or "")) if p))
+    if not found:
+        raise Stop("Vul minstens één e-mailadres in.")
+    if len(found) > 50:
+        raise Stop("Vul hooguit 50 e-mailadressen in.")
+    for address in found:
+        if not re.fullmatch(r"[^@\s*]{1,100}@[a-z0-9-]+(\.[a-z0-9-]+)+", address):
+            raise Stop(f"“{address[:60]}” is geen geldig e-mailadres.")
+    return found
+
+
+def duration(value):
+    if value not in DURATIONS:
+        raise Stop("Kies hoe lang iemand ingelogd blijft.")
+    return value
+
+
+def rules(addresses):
+    return [{"email": {"email": a}} for a in addresses]
+
+
+def create_login(run, cf, account, name, addresses, length):
+    """Nieuw inlogscherm voor precies deze naam: eerst de regel, dan het scherm."""
+    policy = run.do("Lijst met wie erin mag aangemaakt",
+                    lambda: cf.access("POST", account, "policies",
+                                      {"name": f"Gate: {name}", "decision": "allow", "include": rules(addresses)})["id"],
+                    lambda number: cf.access("DELETE", account, f"policies/{number}"))
+    run.do("Inlogscherm aangemaakt",
+           lambda: cf.access("POST", account, "apps", {
+               "name": name, "type": "self_hosted", "domain": name,
+               "destinations": [{"type": "public", "uri": name}], "session_duration": length,
+               "policies": [{"id": policy, "precedence": 1}]})["id"],
+           lambda number: cf.access("DELETE", account, f"apps/{number}"))
+
+
+def change_login(run, cf, account, info, addresses, length):
+    """Past de e-mailadressen en de duur aan en laat alle andere instellingen staan."""
+    app = cf.access("GET", account, f"apps/{info['app_id']}")
+    links = app.get("policies") or []
+    if len(links) != 1:
+        raise Stop("Dit inlogscherm is net gewijzigd. Ververs het overzicht.")
+    link = links[0]
+    path = f"policies/{link['id']}" if link.get("reusable") else f"apps/{info['app_id']}/policies/{link['id']}"
+    old = cf.access("GET", account, path)
+    old_policy = {k: v for k, v in old.items() if k not in POLICY_FIXED}
+    new_policy = {**old_policy, "include": rules(addresses)}
+    new_length = length if length != info["duration"] else None
+    if new_length:
+        if not link.get("reusable"):
+            raise Stop("De duur van dit oudere inlogscherm kan Gate niet wijzigen. Kies “Niet wijzigen”.")
+        if old_policy.get("session_duration") and not info["shared"]:
+            new_policy["session_duration"] = new_length
+    if new_policy != old_policy:
+        run.do("Wie erin mag is aangepast" if new_policy["include"] != old_policy.get("include")
+               else "Duur van de regel aangepast",
+               lambda: cf.access("PUT", account, path, new_policy),
+               lambda _: cf.access("PUT", account, path, old_policy))
+    if new_length:
+        old_app = {k: v for k, v in app.items() if k not in APP_FIXED}
+        old_app["policies"] = [{"id": link["id"], "precedence": link.get("precedence") or 1}]
+        run.do("Duur van het inloggen aangepast",
+               lambda: cf.access("PUT", account, f"apps/{info['app_id']}",
+                                 {**old_app, "session_duration": new_length}),
+               lambda _: cf.access("PUT", account, f"apps/{info['app_id']}", old_app))
+        if old_policy.get("session_duration") and info["shared"]:
+            run.note("Let op: de gedeelde regel heeft een eigen duur. Die gaat voor.")
+    if not run.steps:
+        run.note("Er was niets te wijzigen.", "ok")
 
 
 class World:
@@ -172,7 +248,7 @@ class Actions:
     def __init__(self, config, paused):
         self.config, self.paused = config, paused
         self.lock = threading.Lock()
-        self.table = {name: self._wrap(getattr(self, name)) for name in ("add", "enable", "disable", "delete", "revoke")}
+        self.table = {name: self._wrap(getattr(self, name)) for name in ("add", "enable", "disable", "delete", "revoke", "login", "unlock")}
 
     def _wrap(self, action):
         def call(body):
@@ -189,7 +265,7 @@ class Actions:
                 else:
                     log.exception("Actie %s mislukt", action.__name__)
                     error = "Onverwachte fout. Controleer het overzicht en de logboeken."
-                run.rollback()  # alleen toevoegen en aanzetten hebben iets terug te draaien
+                run.rollback()  # verwijderen en uitzetten hebben niets terug te draaien
                 return {"ok": False, "steps": run.steps, "error": error,
                         "needs_open": getattr(e, "needs_open", False)}
             finally:
@@ -242,7 +318,18 @@ class Actions:
                     "forward_host": address, "forward_port": int(port), "certificate_id": wanted["id"],
                     "ssl_forced": True, "http2_support": True, "allow_websocket_upgrade": body.get("websockets") is True}
         world.dns_plan(name, tunnel["id"])
-        world.require_lock(name, body.get("allow_open") is True)
+        login = None
+        if str(body.get("emails") or "").strip():
+            login = emails(body.get("emails")), duration(body.get("duration"))
+            apps = world.cf.access_apps(world.account)
+            if login_info(name, apps).get("own"):
+                raise Stop(f"{name} heeft al een eigen inlogscherm. Laat de e-mailadressen leeg.")
+            planned = {"domain": name, "policies": [{"decision": "allow", "include": rules(login[0])}]}
+            if protection(name, apps + [planned]) != "locked" and body.get("allow_open") is not True:
+                raise Stop(f"Voor {name} bestaat een uitzondering op het inlogscherm. Er is niets gewijzigd.",
+                           needs_open=True)
+        else:
+            world.require_lock(name, body.get("allow_open") is True)
 
         # Neem de instellingen over van een bestaande route naar NPM.
         like = [r for r in tunnel["ingress"] if urlsplit(r.get("service", "")).hostname == world.npm_ip
@@ -254,6 +341,8 @@ class Actions:
         if service.startswith("https:") and not options.get("noTLSVerify"):
             options["matchSNItoHost"] = True
 
+        if login:  # eerst het slot, daarna pas openzetten
+            create_login(run, world.cf, world.account, name, *login)
         if host:
             run.do("Proxy host in NPM aangemaakt", lambda: world.npm.create_host(host), world.npm.delete_host)
         else:
@@ -316,6 +405,58 @@ class Actions:
         self.paused.set(name, None)
         if not run.steps:
             run.note("Er was niets te verwijderen.")
+
+    def _access(self, body):
+        """Verse gegevens voor een wijziging aan een inlogscherm."""
+        cfg = self.config.get()
+        if cfg["demo"]:
+            raise Stop("In de demostand wordt niets gewijzigd.")
+        if not cfg["domain"] or not cfg["cf_token"]:
+            raise Stop("Vul eerst domein en Cloudflare-token in.")
+        name = str(body.get("host") or "").strip().lower()
+        if "*" in name or not in_domain(name, cfg["domain"]) \
+                or not re.fullmatch(r"[a-z0-9_-]{1,63}(\.[a-z0-9_-]{1,63})+", name):
+            raise Stop("Deze naam kan Gate niet wijzigen.")
+        cf = Cloudflare(cfg["cf_token"])
+        _, account = cf.zone(cfg["domain"])
+        apps = cf.access_apps(account)
+        info = login_info(name, apps)
+        if (info.get("app_id") or "") != str(body.get("app_id") or ""):
+            raise Stop("Het inlogscherm is intussen veranderd. Ververs het overzicht en probeer opnieuw.")
+        return cf, account, name, apps, info
+
+    def login(self, run, body):
+        cf, account, name, _, info = self._access(body)
+        addresses = emails(body.get("emails"))
+        if info["mode"] == "new" or (body.get("own") is True and not info["own"]):
+            create_login(run, cf, account, name, addresses, duration(body.get("duration")))
+            return
+        if info["mode"] != "edit":
+            raise Stop("Dit inlogscherm heeft eigen instellingen. Pas het in Cloudflare aan.")
+        if info["shared"] and body.get("shared_ok") is not True:
+            raise Stop(f"Dit geldt ook voor {', '.join(info['shared'])}. Vink aan dat dit de bedoeling is.")
+        length = body.get("duration") or info["duration"]
+        if length != info["duration"]:
+            duration(length)
+        change_login(run, cf, account, info, addresses, length)
+
+    def unlock(self, run, body):
+        cf, account, name, apps, info = self._access(body)
+        if str(body.get("confirm") or "").strip().lower() != name:
+            raise Stop("De getypte naam klopt niet. Er is niets verwijderd.")
+        if not info.get("removable"):
+            raise Stop("Dit inlogscherm geldt niet alleen voor deze naam. Pas het in Cloudflare aan.")
+        app = next(a for a in apps if a.get("id") == info["app_id"])
+        run.do("Inlogscherm verwijderd", lambda: cf.access("DELETE", account, f"apps/{app['id']}"))
+        for policy in app.get("policies") or []:
+            used = any(p.get("id") == policy.get("id") for other in apps if other is not app
+                       for p in other.get("policies") or [])
+            if policy.get("reusable") and policy.get("name") == f"Gate: {name}" and not used:
+                try:
+                    run.do("Bijbehorende lijst opgeruimd",
+                           lambda: cf.access("DELETE", account, f"policies/{policy['id']}"))
+                except ApiError:
+                    run.note("De lijst bleef staan in Cloudflare. Dat kan geen kwaad.")
 
     def revoke(self, run, body):
         cfg = self.config.get()

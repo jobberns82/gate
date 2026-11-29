@@ -42,12 +42,16 @@ def policy_level(app):
     return level
 
 
-def protection(name, apps):
-    """Beveiliging van een naam: none, locked, open, partly of unknown."""
+def destinations(app):
+    """Alle namen (met eventueel pad) waar dit inlogscherm voor staat."""
+    return [u for u in (uri.lower().split("://")[-1] for uri in access_destinations(app)) if u]
+
+
+def split_apps(apps):
+    """({hele naam: app}, [(naam, app) met alleen een deelpad])."""
     whole, paths = {}, []
     for app in apps:
-        for uri in access_destinations(app):
-            uri = uri.lower().split("://")[-1]
+        for uri in destinations(app):
             host, _, path = uri.partition("/")
             if not host:
                 continue
@@ -55,6 +59,12 @@ def protection(name, apps):
                 paths.append((host, app))
             else:
                 whole[host] = app
+    return whole, paths
+
+
+def protection(name, apps):
+    """Beveiliging van een naam: none, locked, open, partly of unknown."""
+    whole, paths = split_apps(apps)
     key = best_match(name, whole)
     level = policy_level(whole[key]) if key else "none"
     # Een uitzondering op een deelpad maakt een dichte deur deels open.
@@ -62,6 +72,42 @@ def protection(name, apps):
                                  for host, app in paths):
         level = "partly"
     return level
+
+
+def simple_policy(app):
+    """De enige regel van een inlogscherm dat Gate begrijpt: toelaten op e-mailadres."""
+    policies = app.get("policies") or []
+    if app.get("type", "self_hosted") != "self_hosted" or len(policies) != 1:
+        return None
+    policy = policies[0]
+    include = policy.get("include") or []
+    if policy.get("decision") != "allow" or policy.get("require") or policy.get("exclude") or not include \
+            or not all(set(rule) == {"email"} and (rule["email"] or {}).get("email") for rule in include):
+        return None
+    return policy
+
+
+def login_info(name, apps):
+    """Wat Gate met het inlogscherm van deze naam kan: new, edit of manual."""
+    whole, _ = split_apps(apps)
+    key = best_match(name, whole)
+    if not key:
+        return {"mode": "new"}
+    app = whole[key]
+    own = key == name
+    covers = set(destinations(app))
+    policy = simple_policy(app)
+    if policy and policy.get("id"):  # een gedeelde regel werkt ook door op andere inlogschermen
+        for other in apps:
+            if any(p.get("id") == policy["id"] for p in other.get("policies") or []):
+                covers.update(destinations(other) or [other.get("name") or "ander inlogscherm"])
+    info = {"mode": "edit" if policy and app.get("id") else "manual", "app_id": app.get("id"), "own": own,
+            "shared": sorted(covers - {name}),
+            "removable": own and bool(app.get("id")) and set(destinations(app)) == {name},
+            "duration": app.get("session_duration") or "24h"}
+    if policy:
+        info["emails"] = sorted(rule["email"]["email"] for rule in policy["include"])
+    return info
 
 
 def build(domain, tunnels, dns, apps, hosts, npm_address, paused=()):
@@ -164,7 +210,8 @@ def build(domain, tunnels, dns, apps, hosts, npm_address, paused=()):
             "orphan" if routes_known else "unknown"
         forward = f"{proxy.get('forward_host')}:{proxy.get('forward_port')}" if proxy else \
             (service if outside and not via_npm else "")
-        services.append({"host": name, "label": name[:-len(domain) - 1] or name, "where": where,
+        login = None if apps is None or "*" in name else login_info(name, apps)
+        services.append({"login": login, "host": name, "label": name[:-len(domain) - 1] or name, "where": where,
                          "npm": npm, "exact": name in routes, "tunnel": tunnel_state, "dns": dns_state, "lock": lock, "forward": forward,
                          "websockets": bool(proxy.get("allow_websocket_upgrade")) if proxy else None,
                          "problems": [{"level": level, "text": text} for level, text in problems]})

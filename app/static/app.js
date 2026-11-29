@@ -101,6 +101,11 @@ function actionsFor(s) {
   if (s.where === "outside" && s.exact) items.push(button("Uitzetten", "secondary", () => askDisable(s)));
   if (s.where === "off") items.push(button("Aanzetten", "primary", () => askEnable(s)));
   if (s.where === "home") items.push(button("Van buiten aanzetten", "secondary", () => askAdd(s)));
+  if (s.login && s.where !== "orphan") {
+    // Een scherm met eigen instellingen blijft van Cloudflare; een eigen scherm ernaast kan wel.
+    if (s.login.mode !== "manual" || !s.login.own) items.push(button(s.login.mode === "new" ? "Inlogscherm maken"
+      : "Inlogscherm", "secondary", () => askLogin(s)));
+  }
   items.push(button("Verwijderen", "danger", () => askDelete(s)));
   return el("div", "buttons", ...items);
 }
@@ -119,6 +124,14 @@ function ask({ title, text, ok, path, body, fields = [], confirm = "" }) {
   $("dialogCancel").textContent = "Annuleren";
   $("addFields").hidden = !fields.includes("add");
   $("npmField").hidden = !fields.includes("npm");
+  $("loginFields").hidden = !fields.includes("login") && !fields.includes("add");
+  $("ownField").hidden = true;
+  $("dialogRemove").hidden = true;
+  $("sharedField").hidden = true;
+  $("emailsLabel").textContent = "Wie mag erin";
+  $("emailsHelp").textContent = fields.includes("add")
+    ? "Eén e-mailadres per regel. Leeg laten als er al een inlogscherm voor geldt." : "Eén e-mailadres per regel.";
+  durations();
   $("openField").hidden = true;
   $("confirmField").hidden = !confirm;
   $("confirmName").textContent = confirm;
@@ -131,7 +144,7 @@ function askAdd(service) {
   ask({ title: service ? "Van buiten aanzetten" : "Dienst toevoegen",
     text: "Gate regelt NPM, DNS en de tunnelroute.", ok: service ? "Aanzetten" : "Toevoegen", path: "add", fields: ["add"],
     body: (f) => ({ name: f.elements.name.value, port: f.port.value, scheme: f.scheme.value, host: f.host.value,
-      websockets: f.websockets.checked }) });
+      websockets: f.websockets.checked, emails: f.emails.value, duration: f.duration.value }) });
   const form = $("dialogForm");
   $("suffix").textContent = `.${data.domain}`;
   form.host.value = data.npm_address || "";
@@ -141,6 +154,46 @@ function askAdd(service) {
     form.host.value = host; form.port.value = port || "";
   }
 }
+
+const DURATIONS = [["24h", "1 dag"], ["168h", "1 week"], ["730h", "1 maand"]];
+
+function durations(current) {
+  const options = DURATIONS.some(([v]) => v === current) || !current ? DURATIONS
+    : [[current, `Niet wijzigen (${current})`], ...DURATIONS];
+  const select = $("dialogForm").duration;
+  select.replaceChildren(...options.map(([value, text]) => { const o = el("option", "", text); o.value = value; return o; }));
+  select.value = current || "24h";
+}
+
+function askLogin(s) {
+  const info = s.login, fresh = info.mode === "new" || info.mode === "manual";
+  ask({ title: fresh ? `Inlogscherm voor ${s.label}` : `Inlogscherm van ${s.label}`, ok: fresh ? "Maken" : "Opslaan",
+    path: "login", fields: ["login"],
+    text: fresh ? `Wie ${s.host} opent, moet eerst inloggen met een code per e-mail of je gewone inlogmethode bij Cloudflare.`
+      : "Pas aan wie erin mag en hoe lang iemand ingelogd blijft.",
+    body: (f) => ({ host: s.host, app_id: info.app_id || "", emails: f.emails.value, duration: f.duration.value,
+      own: info.mode === "manual" || f.own.checked, shared_ok: f.shared_ok.checked }) });
+  if (fresh) return;
+  $("dialogRemove").hidden = !info.removable;
+  $("dialogRemove").onclick = () => { $("dialog").close(); askUnlock(s); };
+  const form = $("dialogForm");
+  const mode = () => {
+    const own = !info.own && form.own.checked;
+    form.emails.value = (info.emails || []).join("\n");
+    durations(own ? "" : info.duration);
+    $("sharedField").hidden = own || !info.shared.length;
+    $("sharedText").textContent = `Dit geldt ook voor ${info.shared.join(", ")}. Dat is de bedoeling.`;
+    $("dialogOk").textContent = own ? "Maken" : "Opslaan";
+  };
+  $("ownField").hidden = info.own;
+  form.own.checked = !info.own;
+  form.own.onchange = mode;
+  mode();
+}
+
+const askUnlock = (s) => ask({ title: `Inlogscherm van ${s.label} weghalen`, ok: "Weghalen", path: "unlock",
+  confirm: s.host, body: (f) => ({ host: s.host, app_id: s.login.app_id, confirm: f.confirm.value }),
+  text: "Daarna geldt alleen nog een algemeen inlogscherm, als je dat hebt. Anders kan iedereen bij deze dienst zodra hij van buiten aan staat." });
 
 const askDisable = (s) => ask({ title: `${s.label} uitzetten`, ok: "Uitzetten", path: "disable",
   text: `Gate haalt de tunnelroute weg. ${s.host} is dan niet meer van buiten bereikbaar. NPM en DNS blijven staan, dus aanzetten kan weer.`,
@@ -166,7 +219,7 @@ async function runAction(event) {
     $("steps").replaceChildren(...result.steps.map((s) => el("li", MARKS[s.state] || "", s.text)));
     if (result.needs_open) $("openField").hidden = false;
     $("dialogError").textContent = result.error || "";
-    if (result.ok) { pending.done = true; ok.hidden = true; $("dialogCancel").textContent = "Sluiten"; }
+    if (result.ok) { pending.done = true; ok.hidden = true; $("dialogRemove").hidden = true; $("dialogCancel").textContent = "Sluiten"; }
   } catch (e) { $("steps").replaceChildren(); $("dialogError").textContent = e.message; }
   ok.disabled = false;
   await load(false);

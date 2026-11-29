@@ -43,6 +43,14 @@ class Fake(BaseHTTPRequestHandler):
         if self.path == "/api/nginx/proxy-hosts":
             D["hosts"].append({**body, "id": 99, "enabled": True})
             return self.reply({"id": 99}, 201)
+        if self.path.endswith("/access/policies"):
+            number = f"p-nieuw{len(D['policies'])}"
+            D["policies"][number] = {**body, "id": number, "reusable": True, "app_count": 0}
+            return self.reply({"success": True, "result": D["policies"][number]})
+        if self.path.endswith("/access/apps"):
+            D["apps"].append({**body, "id": f"app-nieuw{len(D['apps'])}", "aud": "x", "policies": [
+                {**D["policies"][link["id"]], "precedence": 1} for link in body["policies"]]})
+            return self.reply({"success": True, "result": D["apps"][-1]})
         if self.path.endswith("/dns_records"):
             D["dns"].append({**body, "id": "nieuw"})
             return self.reply({"success": True, "result": {"id": "nieuw"}})
@@ -51,6 +59,20 @@ class Fake(BaseHTTPRequestHandler):
     def do_PUT(self):
         body = self.body()
         if not self.broken():
+            parts = urlsplit(self.path).path.split("/access/")
+            if len(parts) == 2:
+                kind, *rest = parts[1].split("/")
+                if kind == "policies" or "policies" in rest:
+                    number = rest[-1]
+                    D["policies"][number] = {**body, "id": number, "reusable": True}
+                    for app in D["apps"]:
+                        app["policies"] = [{**D["policies"][number], "precedence": 1} if x.get("id") == number else x
+                                           for x in app["policies"]]
+                else:
+                    app = next(a for a in D["apps"] if a.get("id") == rest[0])
+                    app.update({**body, "policies": [{**D["policies"][x["id"]], "precedence": 1}
+                                                     for x in body["policies"]]})
+                return self.reply({"success": True, "result": {}})
             D["tunnels"][0]["config"] = body["config"]
             D["tunnels"][0]["ingress"] = body["config"]["ingress"]
             self.reply({"success": True, "result": {}})
@@ -59,6 +81,12 @@ class Fake(BaseHTTPRequestHandler):
         if self.broken():
             return
         last = self.path.rsplit("/", 1)[1]
+        if "/access/" in self.path:
+            if "/apps/" in self.path:
+                D["apps"][:] = [a for a in D["apps"] if a.get("id") != last]
+            else:
+                D["policies"].pop(last, None)
+            return self.reply({"success": True, "result": {"id": last}})
         key = "hosts" if "proxy-hosts" in self.path else "dns"
         D[key][:] = [x for x in D[key] if str(x.get("id")) != last]
         self.reply({"success": True} if key == "dns" else True)
@@ -73,6 +101,11 @@ class Fake(BaseHTTPRequestHandler):
             return self.reply(D["hosts"])
         if path == "/api/nginx/certificates":
             return self.reply(D["certs"])
+        if "/access/apps/" in path:
+            found = next(a for a in D["apps"] if a.get("id") == path.rsplit("/", 1)[1])
+            return self.reply({"success": True, "result": found})
+        if "/access/policies/" in path:
+            return self.reply({"success": True, "result": D["policies"][path.rsplit("/", 1)[1]]})
         if path.endswith("/configurations"):
             result = {"config": {"warp-routing": {"enabled": False}, "ingress": D["tunnels"][0]["ingress"]}}
         elif path == "/zones":
@@ -161,6 +194,7 @@ class ServerTest(unittest.TestCase):
         D.clear(), D.update(copy.deepcopy(FRESH))
         for number, host in enumerate(D["hosts"], 10):
             host["id"] = number
+        D["policies"] = {p["id"]: copy.deepcopy(p) for a in D["apps"] for p in a["policies"]}
         for number, record in enumerate(D["dns"]):
             record["id"] = f"r{number}"
         self.folder = tempfile.TemporaryDirectory()
@@ -236,7 +270,9 @@ class ActionTest(ServerTest):
         self.configure()
         for route in D["tunnels"][0]["ingress"][:-1]:
             route.update(service="https://127.0.0.1:443", originRequest={"matchSNItoHost": True})
-        D["apps"].append({"domain": f"*.{demo.DOMAIN}", "policies": D["apps"][0]["policies"]})
+        D["policies"]["regel-alles"] = {**copy.deepcopy(D["policies"]["regel-fotos"]), "id": "regel-alles"}
+        D["apps"].append({"id": "app-alles", "type": "self_hosted", "domain": f"*.{demo.DOMAIN}",
+                          "session_duration": "24h", "policies": [copy.deepcopy(D["policies"]["regel-alles"])]})
         SEEN.clear()
 
     def act(self, action, **body):
@@ -306,6 +342,99 @@ class ActionTest(ServerTest):
         D["hosts"][0]["domain_names"].append("ander.lan")
         self.assertTrue(self.act("delete", host=name, confirm=name, delete_npm=True)["ok"])
         self.assertTrue([h for h in D["hosts"] if name in h["domain_names"]])
+
+    def login(self, name, action="login", **body):
+        host = f"{name}.{demo.DOMAIN}"
+        info = {s["host"]: s for s in self.call("/api/overview?refresh=1")[1]["services"]}[host]["login"]
+        SEEN.clear()
+        return self.act(action, host=host, app_id=body.pop("app_id", info.get("app_id", "")), **body)
+
+    def app_for(self, host):
+        return next((a for a in D["apps"] if a["domain"] == host), None)
+
+    def test_login_create(self):
+        D["apps"].pop()
+        result = self.login("status", emails="A@voorbeeld.nl\nb@voorbeeld.nl", duration="168h")
+        self.assertTrue(result["ok"], result)
+        app = self.app_for(f"status.{demo.DOMAIN}")
+        self.assertEqual(app["session_duration"], "168h")
+        self.assertEqual([r["email"]["email"] for r in app["policies"][0]["include"]],
+                         ["a@voorbeeld.nl", "b@voorbeeld.nl"])
+        self.assertEqual(overview.protection(app["domain"], D["apps"]), "locked")
+
+    def test_login_create_rolls_back(self):
+        D["apps"].pop()
+        FAIL.add(("POST", "/access/apps"))
+        count = len(D["policies"])
+        self.assertFalse(self.login("status", emails="a@voorbeeld.nl", duration="24h")["ok"])
+        self.assertEqual(len(D["policies"]), count)
+
+    def test_login_edit(self):
+        host = f"fotos.{demo.DOMAIN}"
+        result = self.login("fotos", emails="nieuw@voorbeeld.nl", duration="730h")
+        self.assertTrue(result["ok"], result)
+        app = self.app_for(host)
+        self.assertEqual((app["session_duration"], app["policies"][0]["include"]),
+                         ("730h", [{"email": {"email": "nieuw@voorbeeld.nl"}}]))
+        self.assertEqual([m for m, _ in self.writes()], ["PUT", "PUT"])
+
+    def test_login_edit_rolls_back(self):
+        before = copy.deepcopy(D["policies"]["regel-fotos"]["include"])
+        FAIL.add(("PUT", "/access/apps/"))
+        self.assertFalse(self.login("fotos", emails="nieuw@voorbeeld.nl", duration="730h")["ok"])
+        self.assertEqual(D["policies"]["regel-fotos"]["include"], before)
+
+    def test_login_refuses_without_writing(self):
+        for body in ({"emails": ""}, {"emails": "@voorbeeld.nl"}, {"emails": "*@voorbeeld.nl"},
+                     {"emails": "a@voorbeeld.nl", "duration": "1y"},
+                     {"emails": "a@voorbeeld.nl", "app_id": "oud"}):
+            self.assertFalse(self.login("fotos", **body)["ok"], body)
+            self.assertEqual(self.writes(), [])
+        self.app_for(f"fotos.{demo.DOMAIN}")["policies"][0]["include"] = [{"everyone": {}}]
+        result = self.login("fotos", emails="a@voorbeeld.nl")
+        self.assertIn("eigen instellingen", result["error"])
+        self.assertEqual(self.writes(), [])
+
+    def test_login_shared(self):
+        # status valt onder het algemene scherm
+        self.assertFalse(self.login("status", emails="a@voorbeeld.nl")["ok"])
+        self.assertEqual(self.writes(), [])
+        before = copy.deepcopy(D["apps"][-1])
+        self.assertTrue(self.login("status", own=True, emails="a@voorbeeld.nl", duration="24h")["ok"])
+        self.assertIn(before, D["apps"])
+        self.assertTrue(self.app_for(f"status.{demo.DOMAIN}"))
+        # twee schermen met dezelfde regel
+        self.app_for(f"films.{demo.DOMAIN}")["policies"] = copy.deepcopy(
+            self.app_for(f"fotos.{demo.DOMAIN}")["policies"])
+        result = self.login("fotos", emails="b@voorbeeld.nl")
+        self.assertIn(f"films.{demo.DOMAIN}", result["error"])
+        self.assertEqual(self.writes(), [])
+        self.assertTrue(self.login("fotos", emails="b@voorbeeld.nl", shared_ok=True)["ok"])
+
+    def test_unlock(self):
+        host = f"fotos.{demo.DOMAIN}"
+        self.assertFalse(self.login("fotos", "unlock", confirm="fout")["ok"])
+        self.assertFalse(self.login("status", "unlock", confirm=f"status.{demo.DOMAIN}")["ok"])
+        self.assertEqual(self.writes(), [])
+        self.assertTrue(self.login("fotos", "unlock", confirm=host)["ok"])
+        self.assertIsNone(self.app_for(host))
+        self.assertIn("regel-fotos", D["policies"])  # niet door Gate gemaakt, dus blijft staan
+
+    def test_add_with_login(self):
+        D["apps"].pop()
+        host = f"nieuw.{demo.DOMAIN}"
+        result = self.act("add", name="nieuw", port="9000", emails="a@voorbeeld.nl", duration="24h")
+        self.assertTrue(result["ok"], result)
+        self.assertTrue(self.writes()[0][1].endswith("/access/policies"))
+        self.assertEqual(self.writes()[-1][0], "PUT")
+        self.assertTrue(self.app_for(host))
+
+    def test_add_with_login_rolls_back(self):
+        D["apps"].pop()
+        FAIL.add(("PUT", "configurations"))
+        before = (len(D["apps"]), len(D["policies"]), len(D["hosts"]), len(D["dns"]))
+        self.assertFalse(self.act("add", name="nieuw", port="9000", emails="a@voorbeeld.nl", duration="24h")["ok"])
+        self.assertEqual((len(D["apps"]), len(D["policies"]), len(D["hosts"]), len(D["dns"])), before)
 
     def test_revoke_and_demo(self):
         self.assertTrue(self.act("revoke", email="jij@voorbeeld.nl")["ok"])

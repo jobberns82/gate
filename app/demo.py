@@ -16,7 +16,9 @@ def data():
     dns = [{"type": "CNAME", "name": f"{n}.{DOMAIN}", "content": f"{TUNNEL}.cfargotunnel.com", "proxied": True}
            for n in ("fotos", "films", "files", "status", "oud")]
     allow = {"decision": "allow", "include": [{"email": {"email": "jij@voorbeeld.nl"}}]}
-    apps = [{"domain": f"{n}.{DOMAIN}", "policies": [allow]} for n in ("fotos", "films", "files", "test")]
+    apps = [{"id": f"app-{n}", "type": "self_hosted", "domain": f"{n}.{DOMAIN}", "session_duration": "24h",
+             "policies": [{**allow, "id": f"regel-{n}", "reusable": True, "precedence": 1}]}
+            for n in ("fotos", "films", "files", "test")]
     hosts = [{"domain_names": [f"{n}.{DOMAIN}"], "enabled": True, "certificate_id": 1, "forward_host": NPM,
               "forward_port": port, "allow_websocket_upgrade": n != "films", "meta": {"nginx_online": True}}
              for n, port in (("fotos", 2342), ("films", 8096), ("files", 8081), ("status", 8090), ("server", 82))]

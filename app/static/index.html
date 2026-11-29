@@ -108,7 +108,7 @@
     <h4>Rechten van het Cloudflare-token</h4>
     <ul class="rights">
       <li>Account · Cloudflare Tunnel · <b>Edit</b></li>
-      <li>Account · Access: Apps and Policies · Read</li>
+      <li>Account · Access: Apps and Policies · <b>Edit</b></li>
       <li>Account · Access: Audit Logs · Read</li>
       <li>Account · Access: Organizations · <b>Revoke</b></li>
       <li>Zone · Zone · Read</li>
@@ -142,9 +142,17 @@
       <label class="check"><input type="checkbox" name="websockets"> Websockets aan</label>
       <p class="help">Bestaat de naam al in NPM, dan blijven poort en instellingen daar zoals ze zijn.</p>
     </div>
+    <div id="loginFields">
+      <label class="check" id="ownField"><input type="checkbox" name="own"> Eigen inlogscherm alleen voor deze dienst</label>
+      <label><span id="emailsLabel">Wie mag erin</span><textarea name="emails" rows="3" autocapitalize="none" spellcheck="false" placeholder="naam@voorbeeld.nl"></textarea></label>
+      <p class="help" id="emailsHelp">Eén e-mailadres per regel.</p>
+      <label>Ingelogd blijven<select name="duration"></select></label>
+      <label class="check warning" id="sharedField"><input type="checkbox" name="shared_ok"> <span id="sharedText"></span></label>
+    </div>
     <label class="check" id="npmField"><input type="checkbox" name="delete_npm" checked> Ook de proxy host in NPM verwijderen</label>
     <label id="confirmField">Typ ter bevestiging <b id="confirmName"></b><input name="confirm" autocapitalize="none" spellcheck="false"></label>
     <label class="check warning" id="openField"><input type="checkbox" name="allow_open"> Toch doorgaan zonder volledig inlogscherm</label>
+    <div class="buttons"><button type="button" class="danger" id="dialogRemove">Inlogscherm weghalen</button></div>
     <ul id="steps" class="steps" aria-live="polite"></ul>
     <p id="dialogError" class="error" role="status"></p>
     <div class="buttons"><button type="submit" class="primary" id="dialogOk"></button><button type="button" class="secondary" id="dialogCancel">Annuleren</button></div>

@@ -63,6 +63,7 @@ h4 { margin:0 0 4px; font-size:17px; }
 .problem { margin:8px 0 0; font-size:14px; color:var(--c); }
 .help { color:var(--soft); font-size:14px; margin:4px 0 12px; }
 label { display:block; margin-top:12px; font-size:15px; }
+textarea { display:block; width:100%; margin-top:4px; padding:11px; font:inherit; color:var(--text); background:var(--field); border:1px solid var(--line); border-radius:10px; resize:vertical; }
 input:not([type=checkbox]) { display:block; width:100%; margin-top:4px; padding:11px; font:inherit; color:var(--text); background:var(--field); border:1px solid var(--line); border-radius:10px; }
 :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .check { display:flex; gap:10px; align-items:center; } .check input { width:20px; height:20px; flex:none; accent-color:var(--accent); }

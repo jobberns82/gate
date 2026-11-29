@@ -119,6 +119,12 @@ class Cloudflare:
     def access_apps(self, account):
         return self.pages(f"/accounts/{account}/access/apps", "Account: Access: Apps and Policies: Read")
 
+    def access(self, method, account, path, body=None):
+        """Eén inlogscherm of regel lezen of wijzigen."""
+        level = "Read" if method == "GET" else "Edit"
+        return self.call(method, f"/accounts/{account}/access/{path}",
+                         f"Account: Access: Apps and Policies: {level}", body).get("result")
+
     def logins(self, account):
         return self.get(f"/accounts/{account}/access/logs/access_requests",
                         "Account: Access: Audit Logs: Read", limit=50, direction="desc").get("result") or []

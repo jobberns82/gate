@@ -19,6 +19,8 @@ Wat is van buiten bereikbaar? Cloudflare-tunnel en Nginx Proxy Manager in gewone
 - Dienst uitzetten en weer aanzetten (alleen de tunnelroute)
 - Dienst verwijderen (typ de naam ter bevestiging)
 - Iemand overal uitloggen bij Cloudflare Access
+- Inlogscherm per dienst: maken, e-mailadressen en duur aanpassen, weghalen (typ de naam)
+- Gate past alleen inlogschermen aan met één regel op e-mailadres. Andere pas je in Cloudflare aan.
 
 Zonder volledig inlogscherm zet Gate niets open, tenzij je dat apart aanvinkt.
 Mislukt een stap bij toevoegen of aanzetten, dan draait Gate de eerdere stappen terug.
@@ -36,7 +38,7 @@ Bestaande proxy hosts en andere DNS-records worden niet overschreven.
 | Type    | Recht                     | Niveau |
 | ------- | ------------------------- | ------ |
 | Account | Cloudflare Tunnel         | Edit   |
-| Account | Access: Apps and Policies | Read   |
+| Account | Access: Apps and Policies | Edit   |
 | Account | Access: Audit Logs        | Read   |
 | Account | Access: Organizations     | Revoke |
 | Zone    | Zone                      | Read   |

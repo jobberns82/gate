@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 0.3.0 (2026-11-29)
+
+- Inlogscherm maken, wie erin mag en hoe lang iemand ingelogd blijft aanpassen, en weghalen
+- Bij een dienst toevoegen meteen een inlogscherm maken
+- Het Cloudflare-token heeft nu Access: Apps and Policies op Edit nodig
+
 ## 0.2.0 (2026-11-29)
 
 - Dienst toevoegen, uitzetten, aanzetten en verwijderen
