@@ -1,0 +1,174 @@
+"""Kleine webserver zonder externe pakketten."""
+import ipaddress, json, logging, os
+from http.cookies import CookieError, SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+
+from .auth import Auth, SESSION_SECONDS
+from .collect import Collector
+from .config import Config
+
+log = logging.getLogger("gate")
+STATIC = os.path.join(os.path.dirname(__file__), "static")
+try:
+    with open(os.path.join(os.path.dirname(__file__), "..", "VERSIE"), encoding="utf-8") as f:
+        VERSION = f.read().strip()
+except OSError:
+    VERSION = "onbekend"
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+         ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml",
+         ".json": "application/manifest+json"}
+FILES = {"/": "index.html", **{f"/{n}": n for n in (
+    "app.js", "style.css", "theme.js", "logo.svg", "icon.png", "apple-touch-icon.png", "manifest.json")}}
+
+
+class App:
+    def __init__(self, data_dir):
+        os.makedirs(data_dir, exist_ok=True)
+        self.config = Config(os.path.join(data_dir, "config.json"))
+        self.auth = Auth(os.path.join(data_dir, "auth.json"))
+        self.collector = Collector(self.config)
+
+
+def make_handler(app):
+    class Handler(BaseHTTPRequestHandler):
+        timeout = 30
+
+        def log_message(self, *args):
+            pass
+
+        def send(self, status, body, content_type="application/json", cookie=None):
+            if not isinstance(body, bytes):
+                body = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'self'")
+            if cookie is not None:
+                secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+                age = SESSION_SECONDS if cookie else 0
+                self.send_header("Set-Cookie",
+                                 f"gate={cookie}; Path=/; Max-Age={age}; HttpOnly; SameSite=Strict{secure}")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def token(self):
+            try:
+                morsel = SimpleCookie(self.headers.get("Cookie", "")).get("gate")
+            except CookieError:
+                return None
+            return morsel.value if morsel else None
+
+        def client(self):
+            # Een proxyregel alleen vertrouwen als het verzoek van het eigen netwerk komt.
+            return self.headers.get("X-Real-IP") or self.client_address[0]
+
+        def private(self, address):
+            try:
+                ip = ipaddress.ip_address(address.strip())
+            except ValueError:
+                return False
+            return ip.is_private or ip.is_loopback or ip in ipaddress.ip_network("100.64.0.0/10")
+
+        def from_internet(self):
+            """Via Cloudflare of vanaf een openbaar adres: Gate is alleen voor thuis."""
+            if self.headers.get("Cf-Connecting-Ip") or self.headers.get("Cf-Ray"):
+                return True
+            chain = [self.client_address[0]]
+            for header in ("X-Forwarded-For", "X-Real-IP"):
+                chain += [p for p in (self.headers.get(header) or "").split(",") if p.strip()]
+            return not all(self.private(address) for address in chain)
+
+        def direct(self):
+            """Rechtstreeks op het IP-adres, dus niet via een proxy."""
+            return not (self.headers.get("X-Forwarded-For") or self.headers.get("X-Real-IP"))
+
+        def do_GET(self):
+            parts = urlsplit(self.path)
+            path = parts.path
+            try:
+                if path == "/api/health":
+                    return self.send(200, {"ok": True})
+                if self.from_internet():
+                    return self.send(403, {"error": "Gate is alleen thuis bereikbaar."})
+                if path in FILES:
+                    name = FILES[path]
+                    with open(os.path.join(STATIC, name), "rb") as f:
+                        return self.send(200, f.read(), TYPES[os.path.splitext(name)[1]])
+                logged_in = app.auth.check(self.token())
+                if path == "/api/session":
+                    return self.send(200, {"logged_in": logged_in, "configured": app.auth.configured,
+                                           "can_setup": not app.auth.configured and self.direct(),
+                                           "version": VERSION if logged_in else None})
+                if path not in ("/api/overview", "/api/settings"):
+                    return self.send(404, {"error": "Niet gevonden"})
+                if not logged_in:
+                    return self.send(401, {"error": "Log eerst in."})
+                if path == "/api/settings":
+                    return self.send(200, app.config.public())
+                self.send(200, app.collector.get(refresh=parts.query == "refresh=1"))
+            except ConnectionError:
+                pass  # de browser sloot de verbinding voordat het antwoord binnen was
+            except Exception:
+                log.exception("Fout bij %s", path)
+                self.send(500, {"error": "Er ging iets mis. Kijk in de logboeken van de container."})
+
+        def do_POST(self):
+            path = urlsplit(self.path).path
+            if self.from_internet():
+                return self.send(403, {"error": "Gate is alleen thuis bereikbaar."})
+            # Weert verzoeken die een andere website namens jou probeert te sturen.
+            origin = self.headers.get("Origin")
+            if (self.headers.get_content_type() != "application/json"
+                    or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")
+                    or (origin and not self.headers.get("Sec-Fetch-Site")
+                        and urlsplit(origin).netloc != self.headers.get("Host"))):
+                return self.send(403, {"error": "Verzoek geweigerd"})
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if not 0 < length <= 10_000:
+                    raise ValueError("Ongeldig verzoek.")
+                body = json.loads(self.rfile.read(length))
+                if not isinstance(body, dict):
+                    raise ValueError("Ongeldig verzoek.")
+                if path == "/api/setup":
+                    if not self.direct():
+                        return self.send(403, {"error": "Stel het wachtwoord in via het IP-adres van je server."})
+                    return self.send(200, {"ok": True}, cookie=app.auth.setup(body.get("password")))
+                if path == "/api/login":
+                    return self.send(200, {"ok": True}, cookie=app.auth.login(body.get("password"), self.client()))
+                if not app.auth.check(self.token()):
+                    return self.send(401, {"error": "Log eerst in."})
+                if path == "/api/logout":
+                    app.auth.logout(self.token())
+                    return self.send(200, {"ok": True}, cookie="")
+                if path == "/api/password":
+                    token = app.auth.change(body.get("old"), body.get("new"), self.client())
+                    return self.send(200, {"ok": True}, cookie=token)
+                if path != "/api/settings":
+                    return self.send(404, {"error": "Niet gevonden"})
+                app.config.update(body)
+                app.collector.clear()
+                return self.send(200, app.config.public())
+            except ValueError as e:
+                return self.send(400, {"error": str(e)})
+            except OSError:
+                log.exception("Opslaan mislukt")
+                return self.send(500, {"error": "Opslaan mislukt. Controleer de rechten op de datamap."})
+
+    return Handler
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    app = App(os.environ.get("DATA_DIR", "/data"))
+    port = int(os.environ.get("PORT", 8080))
+    log.info("Gate draait op poort %s", port)
+    ThreadingHTTPServer(("0.0.0.0", port), make_handler(app)).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gate">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<script src="/theme.js"></script>
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/style.css">
+<title>Gate</title>
+</head>
+<body>
+<header>
+  <div class="title"><img src="/logo.svg" alt=""><h1>Ga<span>te</span></h1><span id="badge" class="badge" hidden>Demo</span></div>
+  <nav id="tabs" hidden>
+    <button data-tab="home" class="active">Overzicht</button>
+    <button data-tab="services">Diensten</button>
+    <button data-tab="logins">Inlogpogingen</button>
+    <button data-tab="settings">Instellingen</button>
+  </nav>
+  <div class="right">
+    <button type="button" id="refresh" class="icon-button" title="Opnieuw uitlezen" aria-label="Opnieuw uitlezen" hidden>↻</button>
+    <div class="theme" role="group" aria-label="Weergave">
+      <button type="button" data-theme-choice="auto">Auto</button>
+      <button type="button" data-theme-choice="light" aria-label="Dagmodus" title="Dagmodus">☀︎</button>
+      <button type="button" data-theme-choice="dark" aria-label="Nachtmodus" title="Nachtmodus">☾</button>
+    </div>
+    <button type="button" id="menu" class="menu" aria-label="Menu" aria-expanded="false" aria-controls="tabs" hidden><i></i><i></i><i></i></button>
+  </div>
+</header>
+
+<section id="login" class="card" hidden>
+  <h2 id="loginTitle">Inloggen</h2>
+  <p class="help" id="loginHelp"></p>
+  <form id="loginForm">
+    <input type="text" name="username" autocomplete="username" value="gate" hidden>
+    <label>Wachtwoord<input name="password" type="password" autocomplete="current-password" required></label>
+    <label id="repeat" hidden>Herhaal het wachtwoord<input name="again" type="password" autocomplete="new-password"></label>
+    <button type="submit" class="primary">Inloggen</button>
+    <p id="loginError" class="error" role="status"></p>
+  </form>
+</section>
+
+<main hidden>
+<div id="messages" role="status"></div>
+
+<section id="home" data-page>
+  <div class="card hero grey" id="hero"><div class="dot"></div><div><h2>Even laden…</h2><p></p></div></div>
+  <div class="tiles">
+    <button type="button" class="card tile" data-go="outside"><small>Van buiten</small><b id="countOutside">–</b><span>diensten</span></button>
+    <button type="button" class="card tile" data-go="home"><small>Alleen thuis</small><b id="countHome">–</b><span>diensten</span></button>
+    <button type="button" class="card tile" data-go="attention"><small>Aandacht</small><b id="countAttention">–</b><span>punten</span></button>
+    <div class="card tile"><small>Certificaat</small><b id="certDays">–</b><span id="certText"></span></div>
+  </div>
+  <div class="halves">
+    <div><h3>Aandachtspunten</h3><div id="attention" class="card list"></div></div>
+    <div><h3>Tunnel</h3><div id="tunnels" class="card list"></div>
+      <h3>Certificaten</h3><div id="certs" class="card list"></div></div>
+  </div>
+</section>
+
+<section id="services" data-page hidden>
+  <div class="toolbar">
+    <div class="filters" id="filters">
+      <button type="button" data-filter="all" class="on">Alles</button>
+      <button type="button" data-filter="outside">Van buiten</button>
+      <button type="button" data-filter="home">Alleen thuis</button>
+      <button type="button" data-filter="attention">Aandacht</button>
+    </div>
+    <input type="search" id="search" placeholder="Zoeken" aria-label="Zoeken">
+  </div>
+  <div id="serviceList" class="services"></div>
+  <p class="help">NPM = proxy host. Tunnel = route in Cloudflare. DNS = record dat naar de tunnel wijst.</p>
+</section>
+
+<section id="logins" data-page hidden>
+  <h3>Laatste inlogpogingen bij Cloudflare Access</h3>
+  <div id="loginList" class="card list"></div>
+</section>
+
+<section id="settings" data-page hidden>
+<div class="halves">
+<form id="form" class="card" autocomplete="off">
+  <h4>Koppelingen</h4>
+  <p class="help">Gate kijkt alleen. Hij wijzigt niets in Cloudflare of NPM.</p>
+  <label>Domein<input name="domain" placeholder="voorbeeld.nl" autocapitalize="none"></label>
+  <label>Cloudflare API-token<input name="cf_token" type="password" autocomplete="new-password"></label>
+  <label>Adres van NPM<input name="npm_url" placeholder="http://192.168.1.10:81" autocapitalize="none"></label>
+  <p class="help">Gebruik hetzelfde IP-adres als in je tunnelroutes.</p>
+  <label>E-mailadres van het NPM-account<input name="npm_email" type="email" autocomplete="off"></label>
+  <label>Wachtwoord van het NPM-account<input name="npm_password" type="password" autocomplete="new-password"></label>
+  <label class="check"><input type="checkbox" name="demo"> Demostand (verzonnen gegevens)</label>
+  <div class="buttons"><button type="submit" class="primary">Opslaan en testen</button></div>
+  <p id="saved" role="status"></p>
+</form>
+<div>
+  <div class="card">
+    <h4>Rechten van het Cloudflare-token</h4>
+    <p class="help">Alleen <b>Read</b>, niets anders.</p>
+    <ul class="rights">
+      <li>Account · Cloudflare Tunnel · Read</li>
+      <li>Account · Access: Apps and Policies · Read</li>
+      <li>Account · Access: Audit Logs · Read</li>
+      <li>Zone · Zone · Read</li>
+      <li>Zone · DNS · Read</li>
+    </ul>
+  </div>
+  <form class="card" id="passwordForm">
+    <h4>Inloggen bij Gate</h4>
+    <input type="text" name="username" autocomplete="username" value="gate" hidden>
+    <label>Huidig wachtwoord<input name="old" type="password" autocomplete="current-password" required></label>
+    <label>Nieuw wachtwoord<input name="new" type="password" autocomplete="new-password" required></label>
+    <div class="buttons"><button type="submit" class="secondary">Wachtwoord wijzigen</button><button type="button" id="logout" class="secondary">Uitloggen</button></div>
+    <p id="passwordState" role="status"></p>
+  </form>
+</div>
+</div>
+<p class="help" id="version"></p>
+</section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

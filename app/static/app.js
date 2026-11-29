@@ -1,0 +1,214 @@
+const $ = (id) => document.getElementById(id);
+let data = null, filter = "all", timer = null;
+
+// Alles via textContent: namen uit Cloudflare en NPM worden nooit als HTML gelezen.
+function el(tag, className, ...children) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...children.filter((c) => c !== null && c !== undefined && c !== ""));
+  return node;
+}
+
+async function api(path, body) {
+  const response = await fetch(path, body === undefined ? undefined :
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const result = await response.json().catch(() => ({}));
+  if (response.status === 401 && path !== "/api/login") { await start(); }
+  if (!response.ok) throw new Error(result.error || "Er ging iets mis.");
+  return result;
+}
+
+const when = (value) => {
+  const date = new Date(value);
+  return value && !Number.isNaN(date.getTime())
+    ? date.toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+};
+
+const row = (level, title, text, extra) =>
+  el("div", `row ${level}`, el("i"), el("div", "grow", el("b", "", title), el("span", "", text)),
+    extra ? el("small", "", extra) : null);
+
+const empty = (text) => el("p", "empty", text);
+
+function hero() {
+  const bad = data.attention.filter((a) => a.level === "bad").length, warn = data.attention.length - bad;
+  const down = data.tunnels.length && data.tunnels.every((t) => t.state === "bad");
+  let color = "green", title = "Alles in orde", text = "Tunnel verbonden en niets dat aandacht vraagt.";
+  if (data.missing.length) { color = "grey"; title = "Nog instellen"; text = `Vul bij Instellingen in: ${data.missing.join(", ")}.`; }
+  else if (down) { color = "red"; title = "Tunnel niet verbonden"; text = "Je diensten zijn van buiten niet bereikbaar."; }
+  else if (bad) { color = "red"; title = "Kijk even mee"; text = `${bad === 1 ? "1 dringend punt" : `${bad} dringende punten`}${warn ? ` en ${warn === 1 ? "1 klein punt" : `${warn} kleine punten`}` : ""}.`; }
+  else if (!data.complete) { color = "grey"; title = "Niet alles gelezen"; text = "Daarom kan Gate niet zeggen of alles klopt."; }
+  else if (!data.tunnels.length) { color = "orange"; title = "Geen tunnel gevonden"; text = "Controleer het token en het account."; }
+  else if (warn) { color = "orange"; title = "Bijna in orde"; text = `${warn === 1 ? "1 klein punt" : `${warn} kleine punten`} om na te kijken.`; }
+  $("hero").className = `card hero ${color}`;
+  $("hero").querySelector("h2").textContent = title;
+  $("hero").querySelector("p").textContent = text;
+}
+
+const count = (known, items) => (known ? String(items.length) : "–");
+
+function render() {
+  $("badge").hidden = !data.demo;
+  const messages = data.errors.map((e) => el("div", "card message", e));
+  $("messages").replaceChildren(...messages);
+  hero();
+  const known = data.known;
+  $("countOutside").textContent = count(known.tunnels, data.services.filter((s) => s.where === "outside"));
+  $("countHome").textContent = count(known.tunnels && known.hosts, data.services.filter((s) => s.where === "home"));
+  $("countAttention").textContent = data.attention.length || data.complete ? String(data.attention.length) : "–";
+  for (const [id, one, many] of [["countOutside", "dienst", "diensten"], ["countHome", "dienst", "diensten"], ["countAttention", "punt", "punten"]]) {
+    $(id).nextElementSibling.textContent = $(id).textContent === "1" ? one : many;
+  }
+  const cert = data.certificates.find((c) => c.in_use);
+  $("certDays").textContent = cert ? `${Math.max(cert.days, 0)} d` : "–";
+  $("certText").textContent = cert ? (cert.days < 0 ? "verlopen" : "nog geldig") : "";
+
+  $("attention").replaceChildren(...(data.attention.length
+    ? data.attention.map((a) => row(a.level, a.title, a.text))
+    : [empty(data.complete ? "Niets om na te kijken." : "Nog niet te beoordelen.")]));
+  $("tunnels").replaceChildren(...(data.tunnels.length ? data.tunnels.map((t) => row(t.state, t.name,
+    t.label + (t.since ? ` sinds ${when(t.since)}` : ""), t.connections ? `${t.connections} verbindingen` : ""))
+    : [empty(known.tunnels ? "Geen tunnel gevonden." : "Niet uitgelezen.")]));
+  $("certs").replaceChildren(...(data.certificates.length ? data.certificates.map((c) => row(c.state, c.name,
+    `Geldig tot ${new Date(c.expires).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" })}`,
+    c.in_use ? "" : "niet in gebruik")) : [empty(known.certs ? "Geen certificaat gevonden." : "Niet uitgelezen.")]));
+
+  $("loginList").replaceChildren(...(data.logins === null ? [empty("Niet uitgelezen.")]
+    : data.logins.length ? data.logins.map((l) => row(l.allowed ? "ok" : "bad", l.email,
+      `${l.allowed ? (l.action === "logout" ? "Uitgelogd" : "Toegelaten") : "Geweigerd"} · ${l.app}`,
+      `${when(l.time)}${l.ip ? ` · ${l.ip}` : ""}`))
+    : [empty("Nog geen pogingen.")]));
+  renderServices();
+}
+
+const CHIPS = { ok: "goed", bad: "fout", none: "niet", skip: "niet nodig", unknown: "onbekend" };
+const WHERE = { outside: "Van buiten", home: "Alleen thuis", orphan: "Overgebleven", unknown: "Onbekend" };
+const LOCKS = { locked: "Inlogscherm", none: "Geen inlogscherm", open: "Open voor iedereen", partly: "Deels open", unknown: "Inlogscherm onbekend" };
+
+function renderServices() {
+  if (!data) return;
+  const query = $("search").value.trim().toLowerCase();
+  const items = data.services.filter((s) => (filter === "all" || (filter === "attention" ? s.problems.length : s.where === filter))
+    && s.host.includes(query));
+  $("serviceList").replaceChildren(...(items.length ? items.map((s) => {
+    const level = s.problems.some((p) => p.level === "bad") ? "bad" : s.problems.length ? "warn" : "ok";
+    const link = el("a", "", s.host);
+    if (!s.host.includes("*")) { link.href = `https://${encodeURI(s.host)}`; link.target = "_blank"; link.rel = "noopener noreferrer"; }
+    const chips = el("div", "chips", ...["npm", "tunnel", "dns"].map((key) => {
+      const chip = el("span", `chip ${s[key]}`, { npm: "NPM", tunnel: "Tunnel", dns: "DNS" }[key]);
+      chip.title = CHIPS[s[key]]; chip.setAttribute("aria-label", `${key}: ${CHIPS[s[key]]}`);
+      return chip;
+    }));
+    return el("article", `card service ${level}`,
+      el("div", "service-head", el("span", "letter", s.label.charAt(0).toUpperCase()),
+        el("div", "grow", el("h4", "", s.label), link), el("span", `where ${s.where}`, WHERE[s.where])),
+      chips,
+      el("p", "meta", [s.lock ? LOCKS[s.lock] : "", s.forward ? `→ ${s.forward}` : "",
+        s.websockets ? "websockets aan" : ""].filter(Boolean).join(" · ")),
+      ...s.problems.map((p) => el("p", `problem ${p.level}`, p.text)));
+  }) : [empty(query || filter !== "all" ? "Niets gevonden." : "Nog geen diensten.")]));
+}
+
+async function load(refresh) {
+  $("refresh").classList.add("busy");
+  try { data = await api(`/api/overview${refresh ? "?refresh=1" : ""}`); render(); }
+  catch (e) { $("messages").replaceChildren(el("div", "card message", e.message)); }
+  finally { $("refresh").classList.remove("busy"); }
+}
+
+function show(tab) {
+  document.querySelectorAll("[data-page]").forEach((p) => { p.hidden = p.id !== tab; });
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelector("header").classList.remove("open");
+  $("menu").setAttribute("aria-expanded", "false");
+  window.scrollTo(0, 0);
+}
+
+function setFilter(value) {
+  filter = value;
+  document.querySelectorAll("[data-filter]").forEach((b) => b.classList.toggle("on", b.dataset.filter === value));
+  renderServices();
+}
+
+function fill(settings) {
+  const form = $("form");
+  for (const name of ["domain", "npm_url", "npm_email"]) form[name].value = settings[name];
+  form.demo.checked = settings.demo;
+  for (const name of ["cf_token", "npm_password"]) {
+    form[name].value = "";
+    form[name].placeholder = settings[`${name}_set`] ? "Opgeslagen (leeg laten om te houden)" : "Nog niet ingevuld";
+  }
+}
+
+async function start() {
+  clearInterval(timer);
+  const session = await (await fetch("/api/session")).json();
+  const inside = session.logged_in === true;
+  document.querySelector("main").hidden = !inside;
+  for (const id of ["tabs", "menu", "refresh"]) $(id).hidden = !inside;
+  $("login").hidden = inside;
+  if (!inside) {
+    data = null;
+    const first = !session.configured;
+    $("loginTitle").textContent = first ? "Welkom bij Gate" : "Inloggen";
+    $("loginHelp").textContent = !first ? "" : session.can_setup ? "Kies een wachtwoord van minstens 8 tekens."
+      : "Stel het wachtwoord thuis in, via het IP-adres van je server.";
+    $("repeat").hidden = !first;
+    $("loginForm").hidden = first && !session.can_setup;
+    $("loginForm").querySelector("button").textContent = first ? "Wachtwoord instellen" : "Inloggen";
+    $("loginForm").dataset.first = first ? "1" : "";
+    return;
+  }
+  $("version").textContent = `Gate ${session.version}`;
+  const settings = await api("/api/settings");
+  fill(settings);
+  await load(false);
+  if (data && data.missing.length) show("settings");
+  timer = setInterval(() => { if (!document.hidden) load(false); }, 60000);
+}
+
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
+document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => setFilter(b.dataset.filter)));
+document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { setFilter(b.dataset.go); show("services"); }));
+$("search").addEventListener("input", renderServices);
+$("refresh").addEventListener("click", () => load(true));
+$("menu").addEventListener("click", () => {
+  $("menu").setAttribute("aria-expanded", document.querySelector("header").classList.toggle("open"));
+});
+
+$("loginForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target, first = form.dataset.first === "1";
+  $("loginError").textContent = "";
+  if (first && form.password.value !== form.again.value) { $("loginError").textContent = "De wachtwoorden zijn niet gelijk."; return; }
+  try { await api(first ? "/api/setup" : "/api/login", { password: form.password.value }); form.reset(); await start(); }
+  catch (e) { $("loginError").textContent = e.message; }
+});
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target, state = $("saved");
+  const body = { demo: form.demo.checked };
+  for (const name of ["domain", "cf_token", "npm_url", "npm_email", "npm_password"]) body[name] = form[name].value;
+  state.className = ""; state.textContent = "Opslaan en uitlezen…";
+  try {
+    fill(await api("/api/settings", body));
+    await load(true);
+    const ok = data.complete;
+    state.className = ok ? "good" : "error";
+    state.textContent = ok ? "Opgeslagen. Alles is uitgelezen."
+      : [data.missing.length ? `Opgeslagen. Nog invullen: ${data.missing.join(", ")}.` : "Opgeslagen.", ...data.errors].join(" ");
+  } catch (e) { state.className = "error"; state.textContent = e.message; }
+});
+
+$("passwordForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target, state = $("passwordState");
+  try {
+    await api("/api/password", { old: form.old.value, new: form.elements.new.value });
+    form.reset(); state.className = "good"; state.textContent = "Gewijzigd.";
+  } catch (e) { state.className = "error"; state.textContent = e.message; }
+});
+$("logout").addEventListener("click", async () => { try { await api("/api/logout", {}); } finally { await start(); } });
+
+start().catch(() => { $("login").hidden = false; $("loginError").textContent = "Gate is niet bereikbaar."; });

@@ -1,0 +1,27 @@
+name: gate
+services:
+  gate:
+    image: ghcr.io/jobberns82/gate:latest
+    container_name: gate
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Amsterdam
+    ports:
+      - "8097:8080"
+    volumes:
+      - /DATA/AppData/gate:/data
+x-casaos:
+  main: gate
+  index: /
+  port_map: "8097"
+  scheme: http
+  architectures: [amd64]
+  author: jobberns82
+  category: Utilities
+  icon: https://raw.githubusercontent.com/jobberns82/gate/main/app/static/icon.png
+  title:
+    en_us: Gate
+  tagline:
+    en_us: Wat is van buiten bereikbaar, in gewone taal
+  description:
+    en_us: Overzicht van Cloudflare-tunnel, DNS, inlogscherm en Nginx Proxy Manager. Alleen kijken.
