@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 0.6.2 (2026-11-29)
+
+- Overzicht laadt sneller: alles wordt tegelijk opgehaald
+- Na een minuut zie je meteen de laatste gegevens, terwijl Gate op de achtergrond bijwerkt
+- De controleknop laat het overzicht niet meer opnieuw laden
+
 ## 0.6.1 (2026-11-29)
 
 - Rustigere lijst: één regel per dienst, met potloodje, controle en prullenbak

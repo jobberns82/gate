@@ -383,11 +383,19 @@ function serviceCard(s) {
     ...(wrong ? [chips] : []), ...s.problems.map((p) => el("p", `problem ${p.level}`, p.text)), details);
 }
 
+let again = null; // zolang Gate op de achtergrond bijwerkt, vragen we opnieuw
+
 async function load(refresh) {
+  clearTimeout(again);
   $("refresh").classList.add("busy");
-  try { data = await api(`/api/overview${refresh ? "?refresh=1" : ""}`); render(); }
-  catch (e) { $("messages").replaceChildren(el("div", "card message", e.message)); }
-  finally { $("refresh").classList.remove("busy"); }
+  let updating = false;
+  try {
+    data = await api(`/api/overview${refresh ? "?refresh=1" : ""}`);
+    updating = data.updating === true;
+    render();
+  } catch (e) { $("messages").replaceChildren(el("div", "card message", e.message)); }
+  if (updating) again = setTimeout(() => load(false), 1500);
+  else $("refresh").classList.remove("busy");
 }
 
 function show(tab) {
@@ -417,6 +425,7 @@ function fill(settings) {
 
 async function start() {
   clearInterval(timer);
+  clearTimeout(again);
   const session = await (await fetch("/api/session")).json();
   const inside = session.logged_in === true;
   document.querySelector("main").hidden = !inside;

@@ -163,7 +163,8 @@ def make_handler(app):
                     try:
                         return self.send(200, action(body))
                     finally:
-                        app.collector.clear()
+                        if not path.endswith("/check"):  # controleren wijzigt niets
+                            app.collector.clear()
                 if path != "/api/settings":
                     return self.send(404, {"error": "Niet gevonden"})
                 app.config.update(body)

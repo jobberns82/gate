@@ -576,6 +576,20 @@ class ActionTest(ServerTest):
                          [("Dienst verwijderd", False), ("Overal uitgelogd", True)])
         self.assertNotIn("npm-geheim", json.dumps(items))
 
+    def test_stale_overview_returns_at_once_and_updates(self):
+        collector = self.app.collector
+        self.assertNotIn("updating", collector.get())
+        collector.cache["time"] -= 120
+        D["tunnels"][0]["name"] = "Nieuw"
+        old = collector.get()
+        self.assertTrue(old["updating"])
+        self.assertNotEqual(old["tunnels"][0]["name"], "Nieuw")
+        new = collector.update()
+        self.assertNotIn("updating", new)
+        self.assertEqual(collector.get()["tunnels"][0]["name"], "Nieuw")
+        collector.clear()
+        self.assertNotIn("updating", collector.get())
+
     def test_revoke_and_demo(self):
         self.assertTrue(self.act("revoke", email="jij@voorbeeld.nl")["ok"])
         self.assertTrue(self.writes()[0][1].endswith("/access/organizations/revoke_user"))

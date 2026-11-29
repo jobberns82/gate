@@ -1,5 +1,6 @@
 """Haalt alles op. Lukt één onderdeel niet, dan blijft de rest zichtbaar."""
 import logging, threading, time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
 from . import demo, overview
@@ -12,18 +13,37 @@ CACHE_SECONDS, FRESH_SECONDS = 60, 5
 class Collector:
     def __init__(self, config, paused, stops):
         self.config, self.paused, self.stops = config, paused, stops
-        self.lock, self.cache = threading.Lock(), None
+        self.lock, self.busy = threading.Lock(), threading.Lock()
+        self.cache, self.generation = None, 0
 
     def clear(self):
+        """Na een wijziging: oude gegevens nooit meer tonen, ook niet van een ronde die nog loopt."""
         with self.lock:
-            self.cache = None
+            self.cache, self.generation = None, self.generation + 1
 
     def get(self, refresh=False):
+        """Verouderde gegevens komen meteen terug (updating) terwijl op de achtergrond nieuwe worden gehaald."""
         with self.lock:
-            limit = FRESH_SECONDS if refresh else CACHE_SECONDS
-            if self.cache is None or time.time() - self.cache["time"] >= limit:
-                self.cache = self.collect()
-            return self.cache
+            cache = self.cache
+        if cache is None or refresh:
+            return self.update(FRESH_SECONDS if refresh else CACHE_SECONDS)
+        if time.time() - cache["time"] < CACHE_SECONDS:
+            return cache
+        if not self.busy.locked():
+            threading.Thread(target=self.update, daemon=True).start()
+        return {**cache, "updating": True}
+
+    def update(self, limit=CACHE_SECONDS):
+        with self.busy:
+            with self.lock:
+                cache, generation = self.cache, self.generation
+            if cache is not None and time.time() - cache["time"] < limit:
+                return cache
+            result = self.collect()
+            with self.lock:
+                if generation == self.generation:
+                    self.cache = result
+            return result
 
     def collect(self):
         cfg, errors = self.config.get(), []
@@ -53,20 +73,22 @@ class Collector:
                 missing.append("Cloudflare-token")
             if not all(cfg[k] for k in ("npm_url", "npm_email", "npm_password")):
                 missing.append("NPM-inlog")
-            if cfg["domain"] and cfg["cf_token"]:
-                cf = Cloudflare(cfg["cf_token"])
-                ids = attempt(lambda: cf.zone(cfg["domain"]))
-                if ids:
-                    zone, account = ids
-                    data["tunnels"] = attempt(lambda: cf.tunnels(account))
-                    data["dns"] = attempt(lambda: cf.dns_records(zone))
-                    data["apps"] = attempt(lambda: cf.access_apps(account))
-                    data["logins"] = attempt(lambda: cf.logins(account))
-                    data["policies"] = attempt(lambda: cf.access_policies(account))
-            if "NPM-inlog" not in missing:
-                npm = attempt(lambda: Npm(cfg["npm_url"], cfg["npm_email"], cfg["npm_password"]).read())
-                if npm:
-                    data["hosts"], data["certs"] = npm
+            # Alles tegelijk ophalen: de langzaamste bepaalt de wachttijd, niet de optelsom.
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                npm = None if "NPM-inlog" in missing else pool.submit(
+                    attempt, lambda: Npm(cfg["npm_url"], cfg["npm_email"], cfg["npm_password"]).read())
+                if cfg["domain"] and cfg["cf_token"]:
+                    cf = Cloudflare(cfg["cf_token"])
+                    ids = attempt(lambda: cf.zone(cfg["domain"]))
+                    if ids:
+                        zone, account = ids
+                        reads = {"tunnels": lambda: cf.tunnels(account), "dns": lambda: cf.dns_records(zone),
+                                 "apps": lambda: cf.access_apps(account), "logins": lambda: cf.logins(account),
+                                 "policies": lambda: cf.access_policies(account)}
+                        waiting = {key: pool.submit(attempt, read) for key, read in reads.items()}
+                        data.update({key: job.result() for key, job in waiting.items()})
+                if npm and npm.result():
+                    data["hosts"], data["certs"] = npm.result()
 
         def process():
             tunnels, services = overview.build(data["domain"], data["tunnels"], data["dns"], data["apps"],
@@ -83,6 +105,6 @@ class Collector:
         complete = not missing and not errors
         result["policies"] = overview.policy_choices(data["policies"])
         result["stopped"] = 0 if cfg["demo"] else len(self.stops.names())
-        return {**result, "domain": data["domain"], "npm_address": data["npm_address"], "demo": cfg["demo"], "missing": missing, "errors": errors, "complete": complete,
+        return {**result, "domain": data["domain"], "npm_address": data["npm_address"], "demo": cfg["demo"], "missing": missing, "errors": sorted(set(errors)), "complete": complete,
                 "known": {k: data[k] is not None for k in ("tunnels", "dns", "apps", "hosts", "certs", "logins")},
                 "time": time.time()}
