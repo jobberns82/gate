@@ -127,6 +127,19 @@
     <h4>Rechten van het NPM-account</h4>
     <ul class="rights"><li>Proxy Hosts · <b>Manage</b></li><li>Certificates · View Only</li></ul>
   </div>
+  <div class="card">
+    <h4>Pushmeldingen</h4>
+    <p id="pushState" role="status"></p>
+    <div id="pushTypes" hidden>
+      <label class="check"><input type="checkbox" name="denied"> Geweigerde inlogpoging</label>
+      <label class="check"><input type="checkbox" name="tunnel"> Tunnel niet verbonden</label>
+      <label class="check"><input type="checkbox" name="open"> Dienst extern zonder beveiliging</label>
+      <label class="check"><input type="checkbox" name="cert"> Certificaat verloopt binnenkort</label>
+      <label class="check"><input type="checkbox" name="success"> Geslaagde inlog</label>
+      <p class="help">De keuze geldt voor alle apparaten. Gate controleert elke twee minuten.</p>
+    </div>
+    <div class="buttons"><button type="button" id="pushToggle" class="primary" hidden>Inschakelen</button><button type="button" id="pushTest" class="secondary" hidden>Testmelding</button></div>
+  </div>
   <form class="card" id="passwordForm">
     <h4>Inloggen bij Gate</h4>
     <input type="text" name="username" autocomplete="username" value="gate" hidden>

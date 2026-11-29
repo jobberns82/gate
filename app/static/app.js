@@ -414,6 +414,7 @@ function show(tab) {
   $("menu").setAttribute("aria-expanded", "false");
   window.scrollTo(0, 0);
   if (tab === "log") loadLog();
+  if (tab === "settings") refreshPush();
 }
 
 function setFilter(value) {
@@ -492,6 +493,55 @@ $("form").addEventListener("submit", async (event) => {
     state.textContent = ok ? "Opgeslagen. Alles is uitgelezen."
       : [data.missing.length ? `Opgeslagen. Nog invullen: ${data.missing.join(", ")}.` : "Opgeslagen.", ...data.errors].join(" ");
   } catch (e) { state.className = "error"; state.textContent = e.message; }
+});
+
+// ---------- pushmeldingen ----------
+const pushState = (text, bad) => { $("pushState").textContent = text; $("pushState").className = bad ? "error" : ""; };
+const keyBytes = (key) => Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+let subscription = null;
+
+async function refreshPush() {
+  $("pushToggle").hidden = $("pushTest").hidden = $("pushTypes").hidden = true;
+  try {
+    const info = await api("/api/push");
+    $("pushTypes").querySelectorAll("input").forEach((box) => { box.checked = info.types[box.name]; });
+    $("pushTypes").hidden = false;
+    if (!window.isSecureContext) return pushState("Aanmelden kan alleen via een https-adres (je eigen domein), niet via het IP-adres.");
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return pushState("Hier niet mogelijk. Op een iPhone: zet Gate eerst op je beginscherm en open het daar.");
+    const registration = await navigator.serviceWorker.register("/sw.js");
+    subscription = await registration.pushManager.getSubscription();
+    // Na bijvoorbeeld een nieuwe datamap kent de server dit apparaat niet meer.
+    if (subscription) await api("/api/push/subscribe", { subscription });
+  } catch { return pushState("Pushmeldingen konden niet worden geladen.", true); }
+  $("pushToggle").hidden = false;
+  $("pushToggle").textContent = subscription ? "Uitschakelen" : "Inschakelen";
+  $("pushTest").hidden = !subscription;
+  pushState(subscription ? "Ingeschakeld op dit apparaat." : "Uitgeschakeld op dit apparaat.");
+}
+
+$("pushToggle").addEventListener("click", async () => {
+  try {
+    if (subscription) {
+      await api("/api/push/unsubscribe", { endpoint: subscription.endpoint });
+      await subscription.unsubscribe();
+    } else {
+      // Eerst toestemming vragen: de iPhone eist dat dit direct op de tik volgt.
+      if ((await Notification.requestPermission()) !== "granted") return pushState("Meldingen zijn niet toegestaan. Pas dit aan bij de instellingen van je apparaat.", true);
+      const registration = await navigator.serviceWorker.ready;
+      const { key } = await api("/api/push");
+      const created = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+      await api("/api/push/subscribe", { subscription: created });
+    }
+    await refreshPush();
+  } catch (e) { pushState(e.message || "Dat is niet gelukt.", true); }
+});
+$("pushTest").addEventListener("click", async () => {
+  try { await api("/api/push/test", { endpoint: subscription.endpoint }); pushState("Testmelding verstuurd."); }
+  catch (e) { pushState(e.message, true); }
+});
+$("pushTypes").addEventListener("change", async () => {
+  const types = Object.fromEntries([...$("pushTypes").querySelectorAll("input")].map((box) => [box.name, box.checked]));
+  try { await api("/api/push/types", { types }); } catch (e) { pushState(e.message, true); }
 });
 
 $("passwordForm").addEventListener("submit", async (event) => {

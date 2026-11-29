@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 0.7.0 (2026-11-30)
+
+- Pushmeldingen: geweigerde inlog, tunnel niet verbonden, dienst extern zonder beveiliging, certificaat verloopt
+  en optioneel geslaagde inlog
+
 ## 0.6.5 (2026-11-30)
 
 - Duidelijkere termen: externe toegang stoppen, hervatten en inschakelen (intern blijft een dienst werken)

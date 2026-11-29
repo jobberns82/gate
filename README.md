@@ -25,6 +25,8 @@ Wat is extern bereikbaar? Cloudflare-tunnel en Nginx Proxy Manager in gewone taa
 - Dienst bewerken in NPM (alleen de gewijzigde velden)
 - Bestaande lijst uit Cloudflare kiezen bij nieuwe toegangscontrole
 - Controleknop per dienst: app, NPM, tunnel, DNS en toegang (verandert niets)
+- Pushmeldingen (web push, via https): geweigerde inlog, tunnel niet verbonden, dienst extern zonder
+  beveiliging, certificaat verloopt, en optioneel geslaagde inlog
 - Logboek (`logboek.json`, de laatste 300 wijzigingen)
 - Noodstop: verwijdert alle tunnelroutes van je domein en herstelt ze later (`noodstop.json`).
   Andere domeinen in de tunnel en DNS-records die niet via de tunnel lopen blijven staan.

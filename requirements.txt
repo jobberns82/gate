@@ -1,0 +1,2 @@
+# Alleen nodig voor het versleutelen van meldingen.
+cryptography>=43,<51

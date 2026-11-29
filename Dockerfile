@@ -1,6 +1,8 @@
 FROM python:3.13-slim
 ENV TZ=Europe/Amsterdam DATA_DIR=/data PORT=8080 PYTHONUNBUFFERED=1
 WORKDIR /srv
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY VERSIE ./
 EXPOSE 8080

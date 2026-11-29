@@ -5,6 +5,9 @@ from urllib.parse import urlsplit
 from app import check, clients, demo, overview
 from app.config import Config
 from app.server import App, make_handler
+from app.notify import INTERVAL
+from app.push import b64, check_subscription, encrypt, unb64
+from cryptography.hazmat.primitives.asymmetric import ec
 
 D = demo.data()
 FRESH = copy.deepcopy(D)
@@ -603,6 +606,78 @@ class ActionTest(ServerTest):
 for _name in [n for n in vars(ServerTest) if n.startswith("test_")]:
     setattr(ActionTest, _name, None)
 
+
+
+class NotifyTest(unittest.TestCase):
+    tearDown, call, configure = ServerTest.tearDown, ServerTest.call, ServerTest.configure
+
+    def setUp(self):
+        ServerTest.setUp(self)
+        self.configure()
+        self.sent = []
+        self.app.push.subs = [{"endpoint": "x"}]
+        self.app.push.send = lambda title, text, only=None: self.sent.append(text) or 1
+        self.now = 1_800_000_000
+
+    def round(self, later=INTERVAL):
+        self.now += later
+        self.app.collector.clear()
+        return self.app.notifier.check(self.now)
+
+    def test_conditions_and_logins(self):
+        first = self.round()
+        self.assertEqual([t for t in first if "inlog" in t.lower()], [])  # oude pogingen niet melden
+        second = self.round()
+        self.assertTrue(any("zonder beveiliging" in t for t in second), second)
+        self.assertEqual(self.round(), [])  # niet herhalen
+        D["logins"].insert(0, {"created_at": "2027-01-01T10:00:00Z", "user_email": "vreemd@example.com",
+                               "app_domain": f"fotos.{demo.DOMAIN}", "allowed": False, "action": "login",
+                               "ip_address": "203.0.113.9"})
+        D["logins"].insert(0, {**D["logins"][0], "created_at": "2027-01-01T10:01:00Z", "allowed": True})
+        third = self.round()
+        self.assertEqual(len(third), 1, third)
+        self.assertIn("Geweigerde inlog: vreemd@example.com", third[0])
+
+    def test_tunnel_waits_and_retries(self):
+        self.app.notifier.set_types({"open": False})
+        self.round()
+        D["tunnels"][0]["status"] = "down"
+        self.assertEqual(self.round(), [])
+        self.app.push.send = lambda *a, **k: 0  # versturen mislukt
+        self.assertEqual(self.round(), [])
+        self.assertEqual(self.round(), [])
+        self.app.push.send = lambda title, text, only=None: 1
+        self.assertTrue(any("niet verbonden" in t for t in self.round()))
+
+    def test_quiet_without_devices(self):
+        self.app.push.subs = []
+        SEEN.clear()
+        self.assertEqual(self.round(), [])
+        self.assertEqual(SEEN, [])
+
+    def test_routes(self):
+        status, info = self.call("/api/push")[:2]
+        self.assertEqual((status, info["types"]["success"], info["types"]["denied"]), (200, False, True))
+        self.assertEqual(self.call("/api/push/types", {"types": {"success": True}})[0], 200)
+        self.assertTrue(self.call("/api/push")[1]["types"]["success"])
+        self.assertEqual(self.call("/api/push/subscribe", {"subscription": {"endpoint": "http://x"}})[0], 400)
+
+
+class PushTest(unittest.TestCase):
+    def test_rfc8291_example(self):
+        private = ec.derive_private_key(int.from_bytes(unb64("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"), "big"), ec.SECP256R1())
+        body = encrypt(b"When I grow up, I want to be a watermelon",
+                       "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+                       "BTBZMqHH6r4Tts7J_aSIgg", unb64("DGv6ra1nlYgDCS1FRnbzlw"), private)
+        self.assertEqual(b64(body), "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN")
+
+    def test_only_known_services(self):
+        keys = {"p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", "auth": "BTBZMqHH6r4Tts7J_aSIgg"}
+        self.assertTrue(check_subscription({"endpoint": "https://web.push.apple.com/x", "keys": keys}))
+        for bad in ("http://web.push.apple.com/x", "https://192.168.1.1/x", "https://evilpush.apple.com.example/x",
+                    "https://web.push.apple.com:8443/x"):
+            with self.assertRaises(ValueError, msg=bad):
+                check_subscription({"endpoint": bad, "keys": keys})
 
 if __name__ == "__main__":
     unittest.main()

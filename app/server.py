@@ -1,5 +1,5 @@
 """Kleine webserver zonder externe pakketten."""
-import ipaddress, json, logging, os
+import threading, ipaddress, json, logging, os
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -9,6 +9,8 @@ from .auth import Auth, SESSION_SECONDS
 from .collect import Collector
 from .config import Config
 from .journal import Journal
+from .notify import Notifier
+from .push import Push
 
 log = logging.getLogger("gate")
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -21,7 +23,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml",
          ".json": "application/manifest+json"}
 FILES = {"/": "index.html", **{f"/{n}": n for n in (
-    "app.js", "style.css", "theme.js", "logo.svg", "icon.png", "apple-touch-icon.png", "manifest.json")}}
+    "app.js", "style.css", "theme.js", "logo.svg", "icon.png", "apple-touch-icon.png", "manifest.json", "sw.js")}}
 
 
 class App:
@@ -34,6 +36,8 @@ class App:
         self.journal = Journal(os.path.join(data_dir, "logboek.json"))
         self.collector = Collector(self.config, paused, stops)
         self.actions = Actions(self.config, paused, stops, self.journal)
+        self.push = Push(os.path.join(data_dir, "push.json"))
+        self.notifier = Notifier(os.path.join(data_dir, "meldingen.json"), self.config, self.collector, self.push)
 
 
 def make_handler(app):
@@ -109,7 +113,7 @@ def make_handler(app):
                     return self.send(200, {"logged_in": logged_in, "configured": app.auth.configured,
                                            "can_setup": not app.auth.configured and self.direct(),
                                            "version": VERSION if logged_in else None})
-                if path not in ("/api/overview", "/api/settings", "/api/log"):
+                if path not in ("/api/overview", "/api/settings", "/api/log", "/api/push"):
                     return self.send(404, {"error": "Niet gevonden"})
                 if not logged_in:
                     return self.send(401, {"error": "Log eerst in."})
@@ -117,6 +121,9 @@ def make_handler(app):
                     return self.send(200, app.config.public())
                 if path == "/api/log":
                     return self.send(200, {"items": app.journal.items()})
+                if path == "/api/push":
+                    return self.send(200, {"key": app.push.public_key, "devices": len(app.push.subs),
+                                           "types": app.notifier.types()})
                 self.send(200, app.collector.get(refresh=parts.query == "refresh=1"))
             except ConnectionError:
                 pass  # de browser sloot de verbinding voordat het antwoord binnen was
@@ -165,6 +172,19 @@ def make_handler(app):
                     finally:
                         if not path.endswith("/check"):  # controleren wijzigt niets
                             app.collector.clear()
+                if path == "/api/push/subscribe":
+                    app.push.subscribe(body.get("subscription"))
+                    return self.send(200, {"ok": True})
+                if path == "/api/push/unsubscribe":
+                    app.push.unsubscribe(body.get("endpoint"))
+                    return self.send(200, {"ok": True})
+                if path == "/api/push/test":
+                    if not app.push.send("Gate", "Testmelding. Pushmeldingen werken.", only=str(body.get("endpoint"))):
+                        return self.send(502, {"error": "Versturen is niet gelukt. Controleer of de server internet heeft."})
+                    return self.send(200, {"ok": True})
+                if path == "/api/push/types":
+                    app.notifier.set_types(body.get("types"))
+                    return self.send(200, {"ok": True})
                 if path != "/api/settings":
                     return self.send(404, {"error": "Niet gevonden"})
                 app.config.update(body)
@@ -187,6 +207,7 @@ def make_handler(app):
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     app = App(os.environ.get("DATA_DIR", "/data"))
+    threading.Thread(target=app.notifier.run, daemon=True).start()
     port = int(os.environ.get("PORT", 8080))
     log.info("Gate draait op poort %s", port)
     ThreadingHTTPServer(("0.0.0.0", port), make_handler(app)).serve_forever()
