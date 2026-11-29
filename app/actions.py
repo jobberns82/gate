@@ -2,7 +2,7 @@
 
 Volgorde: bij openzetten komt de tunnelroute als laatste, bij sluiten als eerste.
 """
-import copy, json, logging, os, re, threading
+import copy, ipaddress, json, logging, os, re, threading
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
@@ -190,6 +190,29 @@ class World:
     def routed(self, name):
         return [t for t in self.tunnels if named(t["ingress"] or [], name)]
 
+    def public_path(self, name):
+        """Waarom deze naam ook zonder eigen tunnelroute van buiten bereikbaar kan zijn, of None."""
+        for tunnel in self.tunnels:
+            if any("*" in (r.get("hostname") or "") and best_match(name, {r["hostname"].lower()})
+                   for r in tunnel["ingress"] or []):
+                return "Een wildcardroute in de tunnel pakt ook"
+        found = {r["name"].lower() for r in self.dns if r.get("type") in ("A", "AAAA", "CNAME")}
+        match = best_match(name, found)
+        hidden = {f"{t['id']}.cfargotunnel.com" for t in self.tunnels if t["ingress"] is None}
+        for record in self.records(match) if match else []:
+            content = record.get("content", "").lower()
+            if record.get("type") == "CNAME":
+                if content in hidden or not content.endswith(".cfargotunnel.com"):
+                    return "Een DNS-record in Cloudflare wijst mogelijk naar buiten voor"
+            elif record.get("type") in ("A", "AAAA"):
+                try:
+                    public = ipaddress.ip_address(content).is_global
+                except ValueError:
+                    public = True
+                if public:
+                    return "Een DNS-record in Cloudflare wijst naar een openbaar adres voor"
+        return None
+
     def change_routes(self, tunnel, change):
         """Leest de configuratie vlak voor het opslaan, en laat alle andere instellingen staan."""
         config = self.cf.tunnel_config(self.account, tunnel)
@@ -284,7 +307,51 @@ class Actions:
         if not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", label):
             raise Stop("Kies een naam met alleen letters, cijfers en streepjes, zonder punt.")
         name = f"{label}.{world.domain}"
+        if world.routed(name):
+            raise Stop(f"{name} staat al in de tunnel.")
+        if self.paused.get(name):
+            raise Stop(f"{name} is uitgezet. Gebruik de knop Aanzetten.")
+        if body.get("outside") is True:
+            self._add_outside(run, body, world, name)
+        else:
+            self._add_home(run, body, world, name)
 
+    def _new_host(self, body, world, name):
+        port = str(body.get("port") or "").strip()
+        if not port.isdecimal() or not 0 < int(port) < 65536:
+            raise Stop("Vul de poort van de app in, bijvoorbeeld 8080.")
+        address = str(body.get("host") or "").strip() or world.npm_ip
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,253}", address):
+            raise Stop("Vul bij het IP-adres alleen een adres of hostnaam in.")
+        fitting = [c for c in certificates(world.certs, [], world.domain)
+                   if c["days"] >= 0 and any(d.lower() == name or d.lower() == f"*.{world.domain}"
+                                             for d in c["domains"])]
+        if not fitting:
+            raise Stop(f"NPM heeft geen geldig certificaat voor {name}.")
+        wanted = max(fitting, key=lambda c: c["days"])
+        return {"domain_names": [name], "forward_scheme": "https" if body.get("scheme") == "https" else "http",
+                "forward_host": address, "forward_port": int(port), "certificate_id": wanted["id"],
+                "ssl_forced": True, "http2_support": True,
+                "allow_websocket_upgrade": body.get("websockets") is True}
+
+    def _add_home(self, run, body, world, name):
+        """Alleen een proxy host in NPM. In Cloudflare verandert niets."""
+        if world.proxies(name):
+            raise Stop(f"{name} bestaat al in NPM.")
+        host = self._new_host(body, world, name)
+        why = world.public_path(name)
+        if why:
+            if body.get("allow_open") is not True:
+                if why.startswith("Een wildcardroute"):  # daar kan een inlogscherm voor staan
+                    world.require_lock(name, False)
+                else:
+                    raise Stop(f"{why} {name}. Er is niets gewijzigd.", needs_open=True)
+            run.note(f"Let op: {why.lower()} deze naam, dus hij is mogelijk niet alleen thuis bereikbaar.")
+        run.do("Proxy host in NPM aangemaakt", lambda: world.npm.create_host(host), world.npm.delete_host)
+        run.note(f"Werkt de naam thuis nog niet? Laat {name} in je thuis-DNS (zoals AdGuard Home) "
+                 f"naar {world.npm_ip} wijzen.", "ok")
+
+    def _add_outside(self, run, body, world, name):
         usable = [t for t in world.tunnels if t["ingress"] is not None]
         score = {t["id"]: sum(in_domain((r.get("hostname") or "").lower(), world.domain) for r in t["ingress"])
                  for t in usable}
@@ -292,31 +359,10 @@ class Actions:
         if len(best) != 1:
             raise Stop("Gate weet niet welke tunnel bedoeld is. Voeg de eerste route in Cloudflare toe.")
         tunnel = best[0]
-        if world.routed(name):
-            raise Stop(f"{name} staat al in de tunnel.")
-        if self.paused.get(name):
-            raise Stop(f"{name} is uitgezet. Gebruik de knop Aanzetten.")
-
-        existing, host = world.proxies(name), None
-        if existing:
-            if not existing[0].get("enabled"):
-                raise Stop("De proxy host in NPM staat uit. Zet hem daar eerst aan.")
-        else:
-            port = str(body.get("port") or "").strip()
-            if not port.isdecimal() or not 0 < int(port) < 65536:
-                raise Stop("Vul de poort van de app in, bijvoorbeeld 8080.")
-            address = str(body.get("host") or "").strip() or world.npm_ip
-            if not re.fullmatch(r"[A-Za-z0-9._-]{1,253}", address):
-                raise Stop("Vul bij het IP-adres alleen een adres of hostnaam in.")
-            fitting = [c for c in certificates(world.certs, [], world.domain)
-                       if c["days"] >= 0 and any(d.lower() == name or d.lower() == f"*.{world.domain}"
-                                                 for d in c["domains"])]
-            if not fitting:
-                raise Stop(f"NPM heeft geen geldig certificaat voor {name}.")
-            wanted = max(fitting, key=lambda c: c["days"])
-            host = {"domain_names": [name], "forward_scheme": "https" if body.get("scheme") == "https" else "http",
-                    "forward_host": address, "forward_port": int(port), "certificate_id": wanted["id"],
-                    "ssl_forced": True, "http2_support": True, "allow_websocket_upgrade": body.get("websockets") is True}
+        existing = world.proxies(name)
+        if existing and not existing[0].get("enabled"):
+            raise Stop("De proxy host in NPM staat uit. Zet hem daar eerst aan.")
+        host = None if existing else self._new_host(body, world, name)
         world.dns_plan(name, tunnel["id"])
         login = None
         if str(body.get("emails") or "").strip():

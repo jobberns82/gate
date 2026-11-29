@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 0.4.0 (2026-11-29)
+
+- Dienst toevoegen voor alleen thuis (alleen een proxy host in NPM)
+- Van buiten bereikbaar is nu een vinkje dat standaard uit staat
+
 ## 0.3.0 (2026-11-29)
 
 - Inlogscherm maken, wie erin mag en hoe lang iemand ingelogd blijft aanpassen, en weghalen

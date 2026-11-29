@@ -287,7 +287,7 @@ class ActionTest(ServerTest):
         return [(m, p) for m, p in SEEN if m != "GET" and p != "/api/tokens"]
 
     def test_add(self):
-        result = self.act("add", name="nieuw", port="9000", host="", websockets=True)
+        result = self.act("add", outside=True, name="nieuw", port="9000", host="", websockets=True)
         self.assertTrue(result["ok"], result)
         name = f"nieuw.{demo.DOMAIN}"
         self.assertEqual(self.routes()[-2:], [name, None])
@@ -300,21 +300,46 @@ class ActionTest(ServerTest):
     def test_add_rolls_back(self):
         FAIL.add(("PUT", "configurations"))
         before = (len(D["hosts"]), len(D["dns"]), self.routes())
-        result = self.act("add", name="nieuw", port="9000")
+        result = self.act("add", outside=True, name="nieuw", port="9000")
         self.assertFalse(result["ok"])
         self.assertIn("proefstoring", result["error"])
         self.assertEqual((len(D["hosts"]), len(D["dns"]), self.routes()), before)
 
     def test_add_refuses_without_writing(self):
         D["apps"].pop()
-        result = self.act("add", name="nieuw", port="9000")
+        result = self.act("add", outside=True, name="nieuw", port="9000")
         self.assertTrue(result["needs_open"])
         D["dns"].append({"id": "a", "type": "A", "name": f"web.{demo.DOMAIN}", "content": "203.0.113.2"})
         for body in ({"name": "web", "port": "80", "allow_open": True}, {"name": "fotos"},
                      {"name": "a.b", "port": "80"}, {"name": "x", "port": "0"}):
-            self.assertFalse(self.act("add", **body)["ok"], body)
+            self.assertFalse(self.act("add", outside=True, **body)["ok"], body)
         self.assertEqual(self.writes(), [])
-        self.assertTrue(self.act("add", name="nieuw", port="9000", allow_open=True)["ok"])
+        self.assertTrue(self.act("add", outside=True, name="nieuw", port="9000", allow_open=True)["ok"])
+
+    def test_add_home_only(self):
+        D["apps"].pop()
+        name = f"gate.{demo.DOMAIN}"
+        before = self.routes()
+        result = self.act("add", name="gate", port="8197", emails="a@voorbeeld.nl")
+        self.assertTrue(result["ok"], result)
+        self.assertEqual([(m, p) for m, p in self.writes()], [("POST", "/api/nginx/proxy-hosts")])
+        self.assertEqual(self.routes(), before)
+        service = {s["host"]: s for s in self.call("/api/overview")[1]["services"]}[name]
+        self.assertEqual((service["where"], service["problems"]), ("home", []))
+        self.assertFalse(self.act("add", name="gate", port="8197")["ok"])  # bestaat al
+
+    def test_add_home_only_warns_when_reachable(self):
+        D["apps"].pop()
+        D["dns"].append({"id": "w", "type": "A", "name": f"*.{demo.DOMAIN}", "content": "8.8.8.8"})
+        result = self.act("add", name="nieuw", port="9000")
+        self.assertTrue(result["needs_open"], result)
+        D["dns"][-1]["content"] = "192.168.1.5"
+        self.assertTrue(self.act("add", name="nieuw", port="9000")["ok"])
+        del D["dns"][-1]
+        D["tunnels"][0]["ingress"].insert(-1, {"hostname": f"*.{demo.DOMAIN}", "service": "https://127.0.0.1:443"})
+        SEEN.clear()
+        self.assertTrue(self.act("add", name="ander", port="9000")["needs_open"])
+        self.assertEqual(self.writes(), [])
 
     def test_disable_and_enable(self):
         name, before = f"fotos.{demo.DOMAIN}", copy.deepcopy(D["tunnels"][0]["ingress"])
@@ -423,7 +448,7 @@ class ActionTest(ServerTest):
     def test_add_with_login(self):
         D["apps"].pop()
         host = f"nieuw.{demo.DOMAIN}"
-        result = self.act("add", name="nieuw", port="9000", emails="a@voorbeeld.nl", duration="24h")
+        result = self.act("add", outside=True, name="nieuw", port="9000", emails="a@voorbeeld.nl", duration="24h")
         self.assertTrue(result["ok"], result)
         self.assertTrue(self.writes()[0][1].endswith("/access/policies"))
         self.assertEqual(self.writes()[-1][0], "PUT")
@@ -433,7 +458,7 @@ class ActionTest(ServerTest):
         D["apps"].pop()
         FAIL.add(("PUT", "configurations"))
         before = (len(D["apps"]), len(D["policies"]), len(D["hosts"]), len(D["dns"]))
-        self.assertFalse(self.act("add", name="nieuw", port="9000", emails="a@voorbeeld.nl", duration="24h")["ok"])
+        self.assertFalse(self.act("add", outside=True, name="nieuw", port="9000", emails="a@voorbeeld.nl", duration="24h")["ok"])
         self.assertEqual((len(D["apps"]), len(D["policies"]), len(D["hosts"]), len(D["dns"])), before)
 
     def test_revoke_and_demo(self):

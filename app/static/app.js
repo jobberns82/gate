@@ -141,13 +141,24 @@ function ask({ title, text, ok, path, body, fields = [], confirm = "" }) {
 }
 
 function askAdd(service) {
-  ask({ title: service ? "Van buiten aanzetten" : "Dienst toevoegen",
-    text: "Gate regelt NPM, DNS en de tunnelroute.", ok: service ? "Aanzetten" : "Toevoegen", path: "add", fields: ["add"],
-    body: (f) => ({ name: f.elements.name.value, port: f.port.value, scheme: f.scheme.value, host: f.host.value,
+  ask({ title: service ? "Van buiten aanzetten" : "Dienst toevoegen", text: "", ok: service ? "Aanzetten" : "Toevoegen", path: "add", fields: ["add"],
+    body: (f) => ({ outside: f.outside.checked, name: f.elements.name.value, port: f.port.value, scheme: f.scheme.value, host: f.host.value,
       websockets: f.websockets.checked, emails: f.emails.value, duration: f.duration.value }) });
   const form = $("dialogForm");
   $("suffix").textContent = `.${data.domain}`;
   form.host.value = data.npm_address || "";
+  const mode = () => {
+    const outside = form.outside.checked;
+    $("loginFields").hidden = !outside;
+    $("openField").hidden = true;
+    form.allow_open.checked = false;
+    $("dialogText").textContent = outside ? "Gate regelt NPM, DNS en de tunnelroute. De dienst is daarna van buiten bereikbaar."
+      : "Alleen thuis: Gate maakt alleen de proxy host in NPM. In Cloudflare verandert niets.";
+  };
+  $("outsideField").hidden = Boolean(service);
+  form.outside.checked = Boolean(service);
+  form.outside.onchange = mode;
+  mode();
   if (service) {
     form.elements.name.value = service.label;
     const [host, port] = service.forward.split(":");

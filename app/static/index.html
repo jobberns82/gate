@@ -135,6 +135,7 @@
     <h2 id="dialogTitle"></h2>
     <p class="help" id="dialogText"></p>
     <div id="addFields">
+      <label class="check" id="outsideField"><input type="checkbox" name="outside"> Ook van buiten bereikbaar (via Cloudflare)</label>
       <label>Naam<span class="suffixed"><input name="name" autocapitalize="none" spellcheck="false" placeholder="files"><span id="suffix"></span></span></label>
       <label>Poort van de app<input name="port" inputmode="numeric" placeholder="8080"></label>
       <label>De app zelf gebruikt<select name="scheme"><option value="http">http</option><option value="https">https</option></select></label>
@@ -151,7 +152,7 @@
     </div>
     <label class="check" id="npmField"><input type="checkbox" name="delete_npm" checked> Ook de proxy host in NPM verwijderen</label>
     <label id="confirmField">Typ ter bevestiging <b id="confirmName"></b><input name="confirm" autocapitalize="none" spellcheck="false"></label>
-    <label class="check warning" id="openField"><input type="checkbox" name="allow_open"> Toch doorgaan zonder volledig inlogscherm</label>
+    <label class="check warning" id="openField"><input type="checkbox" name="allow_open"> Toch doorgaan, ook zonder volledig inlogscherm</label>
     <div class="buttons"><button type="button" class="danger" id="dialogRemove">Inlogscherm weghalen</button></div>
     <ul id="steps" class="steps" aria-live="polite"></ul>
     <p id="dialogError" class="error" role="status"></p>
