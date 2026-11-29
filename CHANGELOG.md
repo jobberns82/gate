@@ -2,6 +2,7 @@
 
 ## 0.7.0 (2026-11-30)
 
+- Een dienst waarvan de externe toegang is gestopt, staat weer bij Intern
 - Pushmeldingen: geweigerde inlog, tunnel niet verbonden, dienst extern zonder beveiliging, certificaat verloopt
   en optioneel geslaagde inlog
 

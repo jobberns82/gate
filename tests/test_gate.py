@@ -679,5 +679,15 @@ class PushTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 check_subscription({"endpoint": bad, "keys": keys})
 
+class ImageTest(unittest.TestCase):
+    def test_copied_files_are_not_ignored(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "Dockerfile")) as f:
+            copied = [word for line in f if line.startswith("COPY ") for word in line.split()[1:-1]]
+        with open(os.path.join(root, ".dockerignore")) as f:
+            allowed = {line.strip().removeprefix("!").removesuffix("/**") for line in f if line.startswith("!")}
+        self.assertEqual([name for name in copied if name not in allowed], [])
+
+
 if __name__ == "__main__":
     unittest.main()

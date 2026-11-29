@@ -55,7 +55,7 @@ function render() {
   hero();
   const known = data.known;
   $("countOutside").textContent = count(known.tunnels, data.services.filter((s) => s.where === "outside"));
-  $("countHome").textContent = count(known.tunnels && known.hosts, data.services.filter((s) => s.where === "home"));
+  $("countHome").textContent = count(known.tunnels && known.hosts, data.services.filter((s) => place(s) === "home"));
   $("countAttention").textContent = data.attention.length || data.complete ? String(data.attention.length) : "–";
   for (const [id, one, many] of [["countOutside", "dienst", "diensten"], ["countHome", "dienst", "diensten"], ["countAttention", "melding", "meldingen"]]) {
     $(id).nextElementSibling.textContent = $(id).textContent === "1" ? one : many;
@@ -89,6 +89,8 @@ function render() {
 
 const CHIPS = { ok: "in orde", bad: "fout", none: "niet aanwezig", skip: "niet van toepassing", unknown: "onbekend" };
 const WHERE = { off: "Extern gestopt", outside: "Extern", home: "Intern", orphan: "Verweesd", unknown: "Onbekend" };
+// Waar een dienst in de lijst hoort: extern gestopt maar nog in NPM betekent gewoon intern.
+const place = (s) => (s.where === "off" && s.npm === "ok" ? "home" : s.where);
 const LOCKS = { locked: "Beveiligd", none: "Onbeveiligd", open: "Openbaar", partly: "Deels openbaar", unknown: "Beveiliging onbekend" };
 
 function button(text, className, onClick) {
@@ -354,7 +356,7 @@ async function runAction(event) {
 function renderServices() {
   if (!data) return;
   const query = $("search").value.trim().toLowerCase();
-  const items = data.services.filter((s) => (filter === "all" || (filter === "attention" ? s.problems.length : s.where === filter))
+  const items = data.services.filter((s) => (filter === "all" || (filter === "attention" ? s.problems.length : place(s) === filter))
     && s.host.includes(query));
   $("serviceList").replaceChildren(...(items.length ? items.map(serviceCard)
     : [empty(query || filter !== "all" ? "Niets gevonden." : "Nog geen diensten.")]));
@@ -379,7 +381,7 @@ function serviceCard(s) {
     if (!opened.delete(s.host)) opened.add(s.host);
     show();
   });
-  toggle.append(el("h4", "", s.label), el("span", `where ${s.where}`, WHERE[s.where]));
+  toggle.append(el("h4", "", s.label), el("span", `where ${place(s)}`, WHERE[place(s)]));
   const show = () => { details.hidden = !opened.has(s.host); toggle.setAttribute("aria-expanded", String(!details.hidden)); };
   show();
   // Smal scherm: tweede regel. Breed scherm: kolommen naast de naam.
