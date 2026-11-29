@@ -35,7 +35,7 @@ function hero() {
   const down = data.tunnels.length && data.tunnels.every((t) => t.state === "bad");
   let color = "green", title = "Alles operationeel", text = "Tunnel verbonden, geen meldingen.";
   if (data.missing.length) { color = "grey"; title = "Configuratie vereist"; text = `Ontbreekt bij Instellingen: ${data.missing.join(", ")}.`; }
-  else if (data.stopped) { color = "orange"; title = "Noodstop actief"; text = `${data.stopped === 1 ? "1 naam is" : `${data.stopped} namen zijn`} uitgeschakeld.`; }
+  else if (data.stopped) { color = "orange"; title = "Noodstop actief"; text = `${data.stopped === 1 ? "1 naam is" : `${data.stopped} namen zijn`} extern gestopt.`; }
   else if (down) { color = "red"; title = "Tunnel niet verbonden"; text = "Diensten zijn extern niet bereikbaar."; }
   else if (bad) { color = "red"; title = "Actie vereist"; text = `${bad === 1 ? "1 kritieke melding" : `${bad} kritieke meldingen`}${warn ? ` en ${warn === 1 ? "1 waarschuwing" : `${warn} waarschuwingen`}` : ""}.`; }
   else if (!data.complete) { color = "grey"; title = "Gegevens onvolledig"; text = "De status kan niet volledig worden vastgesteld."; }
@@ -88,7 +88,7 @@ function render() {
 }
 
 const CHIPS = { ok: "in orde", bad: "fout", none: "niet aanwezig", skip: "niet van toepassing", unknown: "onbekend" };
-const WHERE = { off: "Uitgeschakeld", outside: "Extern", home: "Intern", orphan: "Verweesd", unknown: "Onbekend" };
+const WHERE = { off: "Extern gestopt", outside: "Extern", home: "Intern", orphan: "Verweesd", unknown: "Onbekend" };
 const LOCKS = { locked: "Beveiligd", none: "Onbeveiligd", open: "Openbaar", partly: "Deels openbaar", unknown: "Beveiliging onbekend" };
 
 function button(text, className, onClick) {
@@ -129,9 +129,9 @@ function rowIcons(s) {
 function actionsFor(s) {
   if (!editable(s)) return null;
   const items = [];
-  if (s.where === "outside" && s.exact) items.push(button("Uitschakelen", "secondary", () => askDisable(s)));
-  if (s.where === "off") items.push(button("Inschakelen", "primary", () => askEnable(s)));
-  if (s.where === "home") items.push(button("Extern publiceren", "secondary", () => askAdd(s)));
+  if (s.where === "outside" && s.exact) items.push(button("Externe toegang stoppen", "secondary", () => askDisable(s)));
+  if (s.where === "off") items.push(button("Externe toegang hervatten", "primary", () => askEnable(s)));
+  if (s.where === "home") items.push(button("Externe toegang inschakelen", "secondary", () => askAdd(s)));
   // Een scherm met eigen instellingen blijft van Cloudflare; een eigen scherm ernaast kan wel.
   if (s.login && s.where !== "orphan" && (s.login.mode !== "manual" || !s.login.own)) {
     items.push(button(s.login.mode === "new" ? "Toegang instellen" : "Toegang wijzigen", "secondary", () => askLogin(s)));
@@ -224,11 +224,11 @@ function askCheck(s) {
   $("dialogForm").requestSubmit();
 }
 
-const askStop = () => ask({ title: "Noodstop", ok: "Alles uitschakelen", path: "stop", confirm: "stop",
-  text: `Alle tunnelroutes van ${data.domain} worden verwijderd, waarna het domein niet meer via de tunnel bereikbaar is. De routes worden bewaard en kunnen worden hersteld.`,
+const askStop = () => ask({ title: "Noodstop", ok: "Alle externe toegang stoppen", path: "stop", confirm: "stop",
+  text: `Alle tunnelroutes van ${data.domain} worden verwijderd, waarna het domein niet meer via de tunnel bereikbaar is. Intern blijft alles werken. De routes worden bewaard en kunnen worden hersteld.`,
   body: (f) => ({ confirm: f.confirm.value }) });
-const askResume = () => ask({ title: "Alles opnieuw inschakelen", ok: "Inschakelen", path: "resume", body: () => ({}),
-  text: "De door de noodstop verwijderde routes worden hersteld. Afzonderlijk uitgeschakelde diensten blijven uit." });
+const askResume = () => ask({ title: "Alle externe toegang hervatten", ok: "Hervatten", path: "resume", body: () => ({}),
+  text: "De door de noodstop verwijderde routes worden hersteld. Afzonderlijk gestopte diensten blijven gestopt." });
 
 async function loadLog() {
   try {
@@ -241,7 +241,7 @@ async function loadLog() {
 }
 
 function askAdd(service) {
-  ask({ title: service ? "Extern publiceren" : "Dienst toevoegen", text: "", ok: service ? "Publiceren" : "Toevoegen", path: "add", fields: ["add"],
+  ask({ title: service ? "Externe toegang inschakelen" : "Dienst toevoegen", text: "", ok: service ? "Inschakelen" : "Toevoegen", path: "add", fields: ["add"],
     body: (f) => ({ outside: f.outside.checked, name: f.elements.name.value, port: f.port.value, scheme: f.scheme.value, host: f.host.value,
       websockets: f.websockets.checked, certificate: f.certificate.value, policy: f.policy.value,
       emails: f.policy.value ? "" : f.emails.value, duration: f.duration.value }) });
@@ -321,10 +321,10 @@ const askUnlock = (s) => ask({ title: `Toegangscontrole van ${s.label} verwijder
   confirm: s.host, body: (f) => ({ host: s.host, app_id: s.login.app_id, confirm: f.confirm.value }),
   text: "Daarna geldt alleen een eventuele algemene toegangscontrole. Zonder die controle is de dienst bij externe publicatie openbaar." });
 
-const askDisable = (s) => ask({ title: `${s.label} uitschakelen`, ok: "Uitschakelen", path: "disable",
-  text: `De tunnelroute wordt verwijderd en ${s.host} is niet meer extern bereikbaar. NPM en DNS blijven behouden.`,
+const askDisable = (s) => ask({ title: `Externe toegang tot ${s.label} stoppen`, ok: "Stoppen", path: "disable",
+  text: `De tunnelroute wordt verwijderd en ${s.host} is niet meer extern bereikbaar. Intern blijft de dienst werken. NPM en DNS blijven behouden.`,
   body: () => ({ host: s.host }) });
-const askEnable = (s) => ask({ title: `${s.label} inschakelen`, ok: "Inschakelen", path: "enable",
+const askEnable = (s) => ask({ title: `Externe toegang tot ${s.label} hervatten`, ok: "Hervatten", path: "enable",
   text: `De tunnelroute wordt hersteld en ${s.host} is weer extern bereikbaar.`, body: () => ({ host: s.host }) });
 const askDelete = (s) => ask({ title: `${s.label} verwijderen`, ok: "Verwijderen", path: "delete", confirm: s.host,
   fields: s.npm === "none" || s.npm === "skip" ? [] : ["npm"],

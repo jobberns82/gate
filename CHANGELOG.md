@@ -1,5 +1,9 @@
 # Wijzigingen
 
+## 0.6.5 (2026-11-30)
+
+- Duidelijkere termen: externe toegang stoppen, hervatten en inschakelen (intern blijft een dienst werken)
+
 ## 0.6.4 (2026-11-29)
 
 - Bij bewerken staat het huidige certificaat in de lijst en is het geselecteerd

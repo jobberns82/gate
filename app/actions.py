@@ -12,10 +12,10 @@ from .clients import ApiError, Cloudflare, Npm
 from .overview import best_match, certificates, in_domain, login_info, protection, usable_policy
 
 log = logging.getLogger("gate")
-TITLES = {"add": "Dienst toegevoegd", "edit": "Dienst bewerkt", "enable": "Dienst ingeschakeld",
-          "disable": "Dienst uitgeschakeld", "delete": "Dienst verwijderd", "revoke": "Sessies ingetrokken",
+TITLES = {"add": "Dienst toegevoegd", "edit": "Dienst bewerkt", "enable": "Externe toegang hervat",
+          "disable": "Externe toegang gestopt", "delete": "Dienst verwijderd", "revoke": "Sessies ingetrokken",
           "login": "Toegang opgeslagen", "unlock": "Toegangscontrole verwijderd",
-          "stop": "Noodstop geactiveerd", "resume": "Alles opnieuw ingeschakeld", "check": None}
+          "stop": "Noodstop geactiveerd", "resume": "Alle externe toegang hervat", "check": None}
 
 
 class Paused:
@@ -333,7 +333,7 @@ class Actions:
         if world.routed(name):
             raise Stop(f"{name} staat al in de tunnel.")
         if self.paused.get(name) or self.stops.get(name):
-            raise Stop(f"{name} is uitgeschakeld. Gebruik de knop Inschakelen.")
+            raise Stop(f"Externe toegang tot {name} is gestopt. Gebruik de knop Externe toegang hervatten.")
         if body.get("outside") is True:
             self._add_outside(run, body, world, name)
         else:
@@ -452,10 +452,10 @@ class Actions:
         if not saved:
             parts = (self.stops.get(name) or {}).get("parts") or []
             if len(parts) > 1:
-                raise Stop("Deze naam stond in meer tunnels. Gebruik Alles opnieuw inschakelen.")
+                raise Stop("Deze naam stond in meer tunnels. Gebruik Alle externe toegang hervatten.")
             saved = parts[0] if parts else None
         if not saved:
-            raise Stop("Gate heeft voor deze naam geen uitgeschakelde route.")
+            raise Stop("Gate heeft voor deze naam geen gestopte route.")
         if world.routed(name):
             self.paused.set(name, None)
             self.stops.set(name, None)
@@ -490,7 +490,7 @@ class Actions:
                 for name, part in found.items():  # eerst bewaren, dan pas weghalen
                     others = [x for x in (self.stops.get(name) or {}).get("parts", []) if x["tunnel"] != tunnel["id"]]
                     self.stops.set(name, {"parts": others + [part]})
-                run.do(f"{len(found)} namen extern uitgeschakeld in tunnel {tunnel.get('name')}",
+                run.do(f"{len(found)} namen: externe toegang gestopt in tunnel {tunnel.get('name')}",
                        lambda: world.change_routes(tunnel["id"], lambda i: [
                            r for r in i if (r.get("hostname") or "").lower() not in found]))
             except (Stop, ApiError) as e:
@@ -502,7 +502,7 @@ class Actions:
                 run.note(f"Tunnel {tunnel.get('name')} stuurt al het overige nog door. Controleer die regel in Cloudflare.",
                          "warn")
         if failed:
-            raise Stop("Niet alles kon worden uitgeschakeld. Controleer Cloudflare.")
+            raise Stop("Niet alle externe toegang kon worden gestopt. Controleer Cloudflare.")
         if not run.steps:
             run.note("Er waren geen externe tunnelroutes.", "ok")
 
@@ -510,7 +510,7 @@ class Actions:
         world = World(self.config.get(), use_npm=False)
         names = sorted(self.stops.names())
         if not names:
-            raise Stop("Er is niets door de noodstop uitgeschakeld.")
+            raise Stop("De noodstop heeft niets gestopt.")
         apps = world.cf.access_apps(world.account)
         unlocked = [n for n in names if protection(n, apps) != "locked"]
         if unlocked and body.get("allow_open") is not True:

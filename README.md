@@ -18,7 +18,7 @@ Wat is extern bereikbaar? Cloudflare-tunnel en Nginx Proxy Manager in gewone taa
 - Interne dienst toevoegen: alleen een proxy host in NPM (de interne DNS regel je zelf)
 - Certificaat zelf kiezen uit NPM, automatisch, of geen (alleen intern)
 - Externe dienst: proxy host, DNS-record en tunnelroute in één keer
-- Dienst uitschakelen en inschakelen (alleen de tunnelroute)
+- Externe toegang per dienst stoppen en hervatten (alleen de tunnelroute)
 - Dienst verwijderen (typ de naam ter bevestiging)
 - Sessies intrekken bij Cloudflare Access
 - Eén regel per dienst; tik erop voor de details
@@ -32,7 +32,7 @@ Wat is extern bereikbaar? Cloudflare-tunnel en Nginx Proxy Manager in gewone taa
 - Gate past alleen toegangscontrole aan met één regel op e-mailadres. Andere pas je in Cloudflare aan.
 
 Zonder volledige toegangscontrole zet Gate niets open, tenzij je dat apart aanvinkt.
-Mislukt een stap bij toevoegen of inschakelen, dan draait Gate de eerdere stappen terug.
+Mislukt een stap bij toevoegen of hervatten, dan draait Gate de eerdere stappen terug.
 Bestaande proxy hosts en andere DNS-records worden niet overschreven.
 
 ## Installeren op ZimaOS
