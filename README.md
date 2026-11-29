@@ -2,9 +2,9 @@
 
 Wat is van buiten bereikbaar? Cloudflare-tunnel en Nginx Proxy Manager in gewone taal.
 
-## Fase 1: alleen kijken
+## Wat zit erin
 
-Gate wijzigt niets in Cloudflare of NPM.
+### Bekijken
 
 - Status van de tunnel
 - Per dienst: staat hij goed in NPM, tunnel en DNS?
@@ -12,6 +12,17 @@ Gate wijzigt niets in Cloudflare of NPM.
 - Laatste inlogpogingen bij Cloudflare Access
 - Verloopdatum van de certificaten
 - Eigen wachtwoord, alleen thuis bereikbaar, demostand
+
+### Beheren (altijd na bevestiging)
+
+- Dienst toevoegen: proxy host in NPM, DNS-record en tunnelroute in één keer
+- Dienst uitzetten en weer aanzetten (alleen de tunnelroute)
+- Dienst verwijderen (typ de naam ter bevestiging)
+- Iemand overal uitloggen bij Cloudflare Access
+
+Zonder volledig inlogscherm zet Gate niets open, tenzij je dat apart aanvinkt.
+Mislukt een stap bij toevoegen of aanzetten, dan draait Gate de eerdere stappen terug.
+Bestaande proxy hosts en andere DNS-records worden niet overschreven.
 
 ## Installeren op ZimaOS
 
@@ -22,22 +33,22 @@ Gate wijzigt niets in Cloudflare of NPM.
 
 ## Cloudflare API-token
 
-Alleen deze rechten, alles **Read**:
+| Type    | Recht                     | Niveau |
+| ------- | ------------------------- | ------ |
+| Account | Cloudflare Tunnel         | Edit   |
+| Account | Access: Apps and Policies | Read   |
+| Account | Access: Audit Logs        | Read   |
+| Account | Access: Organizations     | Revoke |
+| Zone    | Zone                      | Read   |
+| Zone    | DNS                       | Edit   |
 
-| Type    | Recht                    |
-| ------- | ------------------------ |
-| Account | Cloudflare Tunnel        |
-| Account | Access: Apps and Policies |
-| Account | Access: Audit Logs       |
-| Zone    | Zone                     |
-| Zone    | DNS                      |
-
-Beperk het token tot je eigen account en domein.
+Beperk het token tot je eigen account en domein. Wil je alleen kijken, zet dan alles op Read.
 
 ## NPM-account
 
-Maak een eigen gebruiker voor Gate: geen beheerder, zichtbaarheid *All items*,
-*Proxy Hosts* en *Certificates* op *View Only*, zonder tweestapsverificatie.
+Maak een eigen gebruiker voor Gate: geen beheerder, zichtbaarheid *All Items*,
+*Proxy Hosts* op *Manage*, *Certificates* op *View Only*, zonder tweestapsverificatie.
+Wil je alleen kijken, zet *Proxy Hosts* dan op *View Only*.
 
 ## Goed om te weten
 

@@ -78,12 +78,99 @@ function render() {
       `${l.allowed ? (l.action === "logout" ? "Uitgelogd" : "Toegelaten") : "Geweigerd"} · ${l.app}`,
       `${when(l.time)}${l.ip ? ` · ${l.ip}` : ""}`))
     : [empty("Nog geen pogingen.")]));
+  $("emails").replaceChildren(...[...new Set((data.logins || []).map((l) => l.email))].filter((e) => e.includes("@"))
+    .map((e) => { const option = el("option"); option.value = e; return option; }));
+  $("addButton").hidden = data.demo || !data.complete;
   renderServices();
 }
 
 const CHIPS = { ok: "goed", bad: "fout", none: "niet", skip: "niet nodig", unknown: "onbekend" };
-const WHERE = { outside: "Van buiten", home: "Alleen thuis", orphan: "Overgebleven", unknown: "Onbekend" };
+const WHERE = { off: "Uitgezet", outside: "Van buiten", home: "Alleen thuis", orphan: "Overgebleven", unknown: "Onbekend" };
 const LOCKS = { locked: "Inlogscherm", none: "Geen inlogscherm", open: "Open voor iedereen", partly: "Deels open", unknown: "Inlogscherm onbekend" };
+
+function button(text, className, onClick) {
+  const node = el("button", className, text);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+function actionsFor(s) {
+  if (data.demo || s.host.includes("*") || s.host === data.domain) return null;
+  const items = [];
+  if (s.where === "outside" && s.exact) items.push(button("Uitzetten", "secondary", () => askDisable(s)));
+  if (s.where === "off") items.push(button("Aanzetten", "primary", () => askEnable(s)));
+  if (s.where === "home") items.push(button("Van buiten aanzetten", "secondary", () => askAdd(s)));
+  items.push(button("Verwijderen", "danger", () => askDelete(s)));
+  return el("div", "buttons", ...items);
+}
+
+let pending = null; // de actie die in het venster klaarstaat
+
+function ask({ title, text, ok, path, body, fields = [], confirm = "" }) {
+  const form = $("dialogForm");
+  form.reset();
+  pending = { path, body, done: false };
+  $("dialogTitle").textContent = title;
+  $("dialogText").textContent = text;
+  $("dialogOk").textContent = ok;
+  $("dialogOk").hidden = false;
+  $("dialogOk").disabled = false;
+  $("dialogCancel").textContent = "Annuleren";
+  $("addFields").hidden = !fields.includes("add");
+  $("npmField").hidden = !fields.includes("npm");
+  $("openField").hidden = true;
+  $("confirmField").hidden = !confirm;
+  $("confirmName").textContent = confirm;
+  $("steps").replaceChildren();
+  $("dialogError").textContent = "";
+  $("dialog").showModal();
+}
+
+function askAdd(service) {
+  ask({ title: service ? "Van buiten aanzetten" : "Dienst toevoegen",
+    text: "Gate regelt NPM, DNS en de tunnelroute.", ok: service ? "Aanzetten" : "Toevoegen", path: "add", fields: ["add"],
+    body: (f) => ({ name: f.elements.name.value, port: f.port.value, scheme: f.scheme.value, host: f.host.value,
+      websockets: f.websockets.checked }) });
+  const form = $("dialogForm");
+  $("suffix").textContent = `.${data.domain}`;
+  form.host.value = data.npm_address || "";
+  if (service) {
+    form.elements.name.value = service.label;
+    const [host, port] = service.forward.split(":");
+    form.host.value = host; form.port.value = port || "";
+  }
+}
+
+const askDisable = (s) => ask({ title: `${s.label} uitzetten`, ok: "Uitzetten", path: "disable",
+  text: `Gate haalt de tunnelroute weg. ${s.host} is dan niet meer van buiten bereikbaar. NPM en DNS blijven staan, dus aanzetten kan weer.`,
+  body: () => ({ host: s.host }) });
+const askEnable = (s) => ask({ title: `${s.label} aanzetten`, ok: "Aanzetten", path: "enable",
+  text: `Gate zet de tunnelroute terug. ${s.host} is dan weer van buiten bereikbaar.`, body: () => ({ host: s.host }) });
+const askDelete = (s) => ask({ title: `${s.label} verwijderen`, ok: "Verwijderen", path: "delete", confirm: s.host,
+  fields: s.npm === "none" || s.npm === "skip" ? [] : ["npm"],
+  text: "Gate verwijdert de tunnelroute en het DNS-record naar de tunnel. Dit kun je niet terugdraaien.",
+  body: (f) => ({ host: s.host, confirm: f.confirm.value, delete_npm: f.delete_npm.checked }) });
+
+const MARKS = { ok: "ok", failed: "bad", undone: "warn", skipped: "warn" };
+
+async function runAction(event) {
+  event.preventDefault();
+  if (!pending || pending.done) return;
+  const form = $("dialogForm"), ok = $("dialogOk");
+  ok.disabled = true;
+  $("dialogError").textContent = "";
+  $("steps").replaceChildren(el("li", "", "Bezig…"));
+  try {
+    const result = await api(`/api/actions/${pending.path}`, { ...pending.body(form), allow_open: form.allow_open.checked });
+    $("steps").replaceChildren(...result.steps.map((s) => el("li", MARKS[s.state] || "", s.text)));
+    if (result.needs_open) $("openField").hidden = false;
+    $("dialogError").textContent = result.error || "";
+    if (result.ok) { pending.done = true; ok.hidden = true; $("dialogCancel").textContent = "Sluiten"; }
+  } catch (e) { $("steps").replaceChildren(); $("dialogError").textContent = e.message; }
+  ok.disabled = false;
+  await load(false);
+}
 
 function renderServices() {
   if (!data) return;
@@ -105,7 +192,8 @@ function renderServices() {
       chips,
       el("p", "meta", [s.lock ? LOCKS[s.lock] : "", s.forward ? `→ ${s.forward}` : "",
         s.websockets ? "websockets aan" : ""].filter(Boolean).join(" · ")),
-      ...s.problems.map((p) => el("p", `problem ${p.level}`, p.text)));
+      ...s.problems.map((p) => el("p", `problem ${p.level}`, p.text)),
+      actionsFor(s));
   }) : [empty(query || filter !== "all" ? "Niets gevonden." : "Nog geen diensten.")]));
 }
 
@@ -210,5 +298,15 @@ $("passwordForm").addEventListener("submit", async (event) => {
   } catch (e) { state.className = "error"; state.textContent = e.message; }
 });
 $("logout").addEventListener("click", async () => { try { await api("/api/logout", {}); } finally { await start(); } });
+
+$("addButton").addEventListener("click", () => askAdd());
+$("dialogForm").addEventListener("submit", runAction);
+$("dialogCancel").addEventListener("click", () => $("dialog").close());
+$("revokeForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const email = event.target.email.value.trim();
+  ask({ title: "Overal uitloggen", ok: "Uitloggen", path: "revoke", body: () => ({ email }),
+    text: `${email} wordt bij alle diensten achter Cloudflare Access uitgelogd en moet opnieuw inloggen.` });
+});
 
 start().catch(() => { $("login").hidden = false; $("loginError").textContent = "Gate is niet bereikbaar."; });

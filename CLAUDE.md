@@ -4,6 +4,6 @@
 - Claude doet alle wijzigingen, commits en versies.
 - Deze repository is openbaar: geen tokens, wachtwoorden, eigen domein, e-mailadressen of IP-adressen van thuis in code, tests of tekst.
 - Python zonder extra pakketten, frontend in `app/static/`. Vormgeving zoals Watt, in oranje tinten.
-- Fase 1 is alleen kijken: geen wijzigende verzoeken naar Cloudflare of NPM.
+- Wijzigingen (fase 2) alleen via `app/actions.py`, na bevestiging. Nooit andere DNS-records, routes of proxy hosts overschrijven.
 - Na elke wijziging: versie in `VERSIE` ophogen, CHANGELOG.md bijwerken, testen, commit en push.
 - Image: GitHub Actions bouwt `ghcr.io/jobberns82/gate:latest` bij elke push naar main.

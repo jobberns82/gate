@@ -64,6 +64,7 @@
 
 <section id="services" data-page hidden>
   <div class="toolbar">
+    <button type="button" id="addButton" class="primary">+ Dienst toevoegen</button>
     <div class="filters" id="filters">
       <button type="button" data-filter="all" class="on">Alles</button>
       <button type="button" data-filter="outside">Van buiten</button>
@@ -77,6 +78,12 @@
 </section>
 
 <section id="logins" data-page hidden>
+  <h3>Overal uitloggen</h3>
+  <form id="revokeForm" class="card toolbar">
+    <input type="email" name="email" list="emails" placeholder="E-mailadres" aria-label="E-mailadres" required autocomplete="off">
+    <datalist id="emails"></datalist>
+    <button type="submit" class="secondary">Overal uitloggen</button>
+  </form>
   <h3>Laatste inlogpogingen bij Cloudflare Access</h3>
   <div id="loginList" class="card list"></div>
 </section>
@@ -85,7 +92,7 @@
 <div class="halves">
 <form id="form" class="card" autocomplete="off">
   <h4>Koppelingen</h4>
-  <p class="help">Gate kijkt alleen. Hij wijzigt niets in Cloudflare of NPM.</p>
+  <p class="help">Gate wijzigt alleen iets na jouw bevestiging.</p>
   <label>Domein<input name="domain" placeholder="voorbeeld.nl" autocapitalize="none"></label>
   <label>Cloudflare API-token<input name="cf_token" type="password" autocomplete="new-password"></label>
   <label>Adres van NPM<input name="npm_url" placeholder="http://192.168.1.10:81" autocapitalize="none"></label>
@@ -99,14 +106,16 @@
 <div>
   <div class="card">
     <h4>Rechten van het Cloudflare-token</h4>
-    <p class="help">Alleen <b>Read</b>, niets anders.</p>
     <ul class="rights">
-      <li>Account · Cloudflare Tunnel · Read</li>
+      <li>Account · Cloudflare Tunnel · <b>Edit</b></li>
       <li>Account · Access: Apps and Policies · Read</li>
       <li>Account · Access: Audit Logs · Read</li>
+      <li>Account · Access: Organizations · <b>Revoke</b></li>
       <li>Zone · Zone · Read</li>
-      <li>Zone · DNS · Read</li>
+      <li>Zone · DNS · <b>Edit</b></li>
     </ul>
+    <h4>Rechten van het NPM-account</h4>
+    <ul class="rights"><li>Proxy Hosts · <b>Manage</b></li><li>Certificates · View Only</li></ul>
   </div>
   <form class="card" id="passwordForm">
     <h4>Inloggen bij Gate</h4>
@@ -121,6 +130,26 @@
 <p class="help" id="version"></p>
 </section>
 </main>
+<dialog id="dialog">
+  <form id="dialogForm" autocomplete="off">
+    <h2 id="dialogTitle"></h2>
+    <p class="help" id="dialogText"></p>
+    <div id="addFields">
+      <label>Naam<span class="suffixed"><input name="name" autocapitalize="none" spellcheck="false" placeholder="files"><span id="suffix"></span></span></label>
+      <label>Poort van de app<input name="port" inputmode="numeric" placeholder="8080"></label>
+      <label>De app zelf gebruikt<select name="scheme"><option value="http">http</option><option value="https">https</option></select></label>
+      <label>IP-adres van de app<input name="host" inputmode="decimal"></label>
+      <label class="check"><input type="checkbox" name="websockets"> Websockets aan</label>
+      <p class="help">Bestaat de naam al in NPM, dan blijven poort en instellingen daar zoals ze zijn.</p>
+    </div>
+    <label class="check" id="npmField"><input type="checkbox" name="delete_npm" checked> Ook de proxy host in NPM verwijderen</label>
+    <label id="confirmField">Typ ter bevestiging <b id="confirmName"></b><input name="confirm" autocapitalize="none" spellcheck="false"></label>
+    <label class="check warning" id="openField"><input type="checkbox" name="allow_open"> Toch doorgaan zonder volledig inlogscherm</label>
+    <ul id="steps" class="steps" aria-live="polite"></ul>
+    <p id="dialogError" class="error" role="status"></p>
+    <div class="buttons"><button type="submit" class="primary" id="dialogOk"></button><button type="button" class="secondary" id="dialogCancel">Annuleren</button></div>
+  </form>
+</dialog>
 <script src="/app.js"></script>
 </body>
 </html>

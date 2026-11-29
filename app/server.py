@@ -4,6 +4,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
+from .actions import Actions, Paused
 from .auth import Auth, SESSION_SECONDS
 from .collect import Collector
 from .config import Config
@@ -27,7 +28,9 @@ class App:
         os.makedirs(data_dir, exist_ok=True)
         self.config = Config(os.path.join(data_dir, "config.json"))
         self.auth = Auth(os.path.join(data_dir, "auth.json"))
-        self.collector = Collector(self.config)
+        paused = Paused(os.path.join(data_dir, "uitgezet.json"))
+        self.collector = Collector(self.config, paused)
+        self.actions = Actions(self.config, paused)
 
 
 def make_handler(app):
@@ -148,6 +151,14 @@ def make_handler(app):
                 if path == "/api/password":
                     token = app.auth.change(body.get("old"), body.get("new"), self.client())
                     return self.send(200, {"ok": True}, cookie=token)
+                if path.startswith("/api/actions/"):
+                    action = app.actions.table.get(path.removeprefix("/api/actions/"))
+                    if action is None:
+                        return self.send(404, {"error": "Niet gevonden"})
+                    try:
+                        return self.send(200, action(body))
+                    finally:
+                        app.collector.clear()
                 if path != "/api/settings":
                     return self.send(404, {"error": "Niet gevonden"})
                 app.config.update(body)
@@ -155,9 +166,14 @@ def make_handler(app):
                 return self.send(200, app.config.public())
             except ValueError as e:
                 return self.send(400, {"error": str(e)})
+            except ConnectionError:
+                pass
             except OSError:
                 log.exception("Opslaan mislukt")
                 return self.send(500, {"error": "Opslaan mislukt. Controleer de rechten op de datamap."})
+            except Exception:
+                log.exception("Fout bij %s", path)
+                self.send(500, {"error": "Er ging iets mis. Controleer het overzicht en de logboeken."})
 
     return Handler
 

@@ -1,6 +1,6 @@
-"""Leest Cloudflare en Nginx Proxy Manager uit. Er wordt niets gewijzigd.
+"""Praat met Cloudflare en Nginx Proxy Manager.
 
-Het enige verzoek dat geen GET is, is het inloggen bij NPM.
+Wijzigen gebeurt alleen via de functies die actions.py aanroept.
 """
 import json, os, urllib.error, urllib.request
 from urllib.parse import urlencode
@@ -23,15 +23,26 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(_NoRedirect)
 
 
-def _request(url, headers=None, body=None):
+def _reason(error):
+    """De uitleg die Cloudflare of NPM bij een fout meestuurt, ingekort."""
+    try:
+        body = json.loads(error.read(20_000))
+        found = (body.get("errors") or [None])[0] or body.get("error") or {}
+        return str(found.get("message") or "")[:200]
+    except Exception:
+        return ""
+
+
+def _request(url, headers=None, body=None, method=None):
     data = None if body is None else json.dumps(body).encode()
-    request = urllib.request.Request(url, data=data, headers={
+    request = urllib.request.Request(url, data=data, method=method, headers={
         "Accept": "application/json", "Content-Type": "application/json", "User-Agent": "gate", **(headers or {})})
     try:
         with _opener.open(request, timeout=15) as response:
             return json.loads(response.read(5_000_000))
     except urllib.error.HTTPError as e:
-        raise ApiError(f"antwoordde met fout {e.code}.", e.code) from None
+        reason = _reason(e)
+        raise ApiError(f"antwoordde met fout {e.code}{': ' + reason if reason else ''}.", e.code) from None
     except (urllib.error.URLError, OSError):
         raise ApiError("is niet bereikbaar.") from None
     except ValueError:
@@ -43,9 +54,11 @@ class Cloudflare:
         self.headers = {"Authorization": f"Bearer {token}"}
 
     def get(self, path, permission, **query):
-        url = f"{CF_API}{path}" + (f"?{urlencode(query)}" if query else "")
+        return self.call("GET", path + (f"?{urlencode(query)}" if query else ""), permission)
+
+    def call(self, method, path, permission, body=None):
         try:
-            answer = _request(url, self.headers)
+            answer = _request(f"{CF_API}{path}", self.headers, body, method)
         except ApiError as e:
             if e.status in (401, 403):
                 raise ApiError(f"Cloudflare weigert dit. Controleer of het token het recht “{permission}” heeft.",
@@ -79,10 +92,29 @@ class Cloudflare:
         permission = "Account: Cloudflare Tunnel: Read"
         tunnels = self.pages(f"/accounts/{account}/cfd_tunnel", permission, is_deleted="false")
         for tunnel in tunnels:
-            result = self.get(f"/accounts/{account}/cfd_tunnel/{tunnel['id']}/configurations", permission).get("result")
-            config = (result or {}).get("config")
+            config = self.tunnel_config(account, tunnel["id"])
             tunnel["ingress"] = None if config is None else config.get("ingress") or []
         return tunnels
+
+    def tunnel_config(self, account, tunnel):
+        result = self.get(f"/accounts/{account}/cfd_tunnel/{tunnel}/configurations",
+                          "Account: Cloudflare Tunnel: Read").get("result")
+        return (result or {}).get("config")
+
+    def put_tunnel_config(self, account, tunnel, config):
+        self.call("PUT", f"/accounts/{account}/cfd_tunnel/{tunnel}/configurations",
+                  "Account: Cloudflare Tunnel: Edit", {"config": config})
+
+    def create_dns(self, zone, name, target):
+        return self.call("POST", f"/zones/{zone}/dns_records", "Zone: DNS: Edit",
+                         {"type": "CNAME", "name": name, "content": target, "proxied": True})["result"]["id"]
+
+    def delete_dns(self, zone, record):
+        self.call("DELETE", f"/zones/{zone}/dns_records/{record}", "Zone: DNS: Edit")
+
+    def revoke(self, account, email):
+        self.call("POST", f"/accounts/{account}/access/organizations/revoke_user",
+                  "Account: Access: Organizations Revoke", {"email": email})
 
     def access_apps(self, account):
         return self.pages(f"/accounts/{account}/access/apps", "Account: Access: Apps and Policies: Read")
@@ -94,10 +126,9 @@ class Cloudflare:
 
 class Npm:
     def __init__(self, url, email, password):
-        self.url, self.email, self.password = url, email, password
+        self.url, self.email, self.password, self.headers = url, email, password, None
 
-    def read(self):
-        """Geeft (proxy hosts, certificaten)."""
+    def login(self):
         try:
             answer = _request(f"{self.url}/api/tokens", body={"identity": self.email, "secret": self.password})
         except ApiError as e:
@@ -108,11 +139,27 @@ class Npm:
             raise ApiError("Dit NPM-account heeft tweestapsverificatie. Maak voor Gate een eigen account zonder.")
         if not isinstance(answer, dict) or not answer.get("token"):
             raise ApiError("NPM gaf geen sleutel terug.")
-        headers = {"Authorization": f"Bearer {answer['token']}"}
+        self.headers = {"Authorization": f"Bearer {answer['token']}"}
+
+    def call(self, method, path, denied, body=None):
+        if self.headers is None:
+            self.login()
         try:
-            return (_request(f"{self.url}/api/nginx/proxy-hosts", headers),
-                    _request(f"{self.url}/api/nginx/certificates", headers))
+            return _request(f"{self.url}/api/nginx{path}", self.headers, body, method)
         except ApiError as e:
             if e.status == 403:
-                raise ApiError("Het NPM-account mag proxy hosts of certificaten niet bekijken.", 403) from None
+                raise ApiError(denied, 403) from None
             raise ApiError(f"NPM {e}", e.status) from None
+
+    def read(self):
+        """Geeft (proxy hosts, certificaten)."""
+        denied = "Het NPM-account mag proxy hosts of certificaten niet bekijken."
+        return self.call("GET", "/proxy-hosts", denied), self.call("GET", "/certificates", denied)
+
+    def create_host(self, host):
+        return self.call("POST", "/proxy-hosts", "Het NPM-account mag niets aanmaken. Zet Proxy Hosts op Manage.",
+                         host)["id"]
+
+    def delete_host(self, number):
+        self.call("DELETE", f"/proxy-hosts/{int(number)}",
+                  "Het NPM-account mag niets verwijderen. Zet Proxy Hosts op Manage.")

@@ -10,8 +10,9 @@ CACHE_SECONDS, FRESH_SECONDS = 60, 5
 
 
 class Collector:
-    def __init__(self, config):
-        self.config, self.lock, self.cache = config, threading.Lock(), None
+    def __init__(self, config, paused):
+        self.config, self.paused = config, paused
+        self.lock, self.cache = threading.Lock(), None
 
     def clear(self):
         with self.lock:
@@ -68,7 +69,9 @@ class Collector:
 
         def process():
             tunnels, services = overview.build(data["domain"], data["tunnels"], data["dns"], data["apps"],
-                                               data["hosts"], data["npm_address"]) if data["domain"] else ([], [])
+                                               data["hosts"], data["npm_address"],
+                                               () if cfg["demo"] else self.paused.names()) \
+                if data["domain"] else ([], [])
             certs = overview.certificates(data["certs"], data["hosts"], data["domain"])
             return {"tunnels": tunnels, "services": services, "certificates": certs,
                     "logins": None if data["logins"] is None else overview.logins(data["logins"]),
@@ -77,6 +80,6 @@ class Collector:
         result = attempt(process) or {"tunnels": [], "services": [], "certificates": [], "logins": None,
                                       "attention": []}
         complete = not missing and not errors
-        return {**result, "demo": cfg["demo"], "missing": missing, "errors": errors, "complete": complete,
+        return {**result, "domain": data["domain"], "npm_address": data["npm_address"], "demo": cfg["demo"], "missing": missing, "errors": errors, "complete": complete,
                 "known": {k: data[k] is not None for k in ("tunnels", "dns", "apps", "hosts", "certs", "logins")},
                 "time": time.time()}

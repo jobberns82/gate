@@ -64,7 +64,7 @@ def protection(name, apps):
     return level
 
 
-def build(domain, tunnels, dns, apps, hosts, npm_address):
+def build(domain, tunnels, dns, apps, hosts, npm_address, paused=()):
     """Elk onderdeel mag None zijn als het niet uitgelezen kon worden."""
     routes, tunnel_cards = {}, []
     for tunnel in tunnels or []:
@@ -94,7 +94,8 @@ def build(domain, tunnels, dns, apps, hosts, npm_address):
                if any(r.get("content", "").lower().endswith(".cfargotunnel.com") for r in items)}
 
     services = []
-    for name in sorted(set(routes) | set(proxies) | {n for n in orphans if in_domain(n, domain)}):
+    off_names = {n for n in paused if in_domain(n, domain)}
+    for name in sorted(set(routes) | set(proxies) | off_names | {n for n in orphans if in_domain(n, domain)}):
         problems = []  # (ernst, tekst)
         route_key = best_match(name, routes)
         route = routes.get(route_key)
@@ -109,6 +110,7 @@ def build(domain, tunnels, dns, apps, hosts, npm_address):
         except ValueError:
             port = None
         via_npm = bool(npm_address) and target.hostname == npm_address and port in (80, 443)
+        off = name in off_names and not outside and routes_known  # door Gate uitgezet
 
         if proxy is not None:
             enabled = bool(proxy.get("enabled"))
@@ -137,6 +139,8 @@ def build(domain, tunnels, dns, apps, hosts, npm_address):
                 dns_state = "bad"
                 problems.append(("bad", "DNS-record wijst niet goed naar de tunnel." if found
                                  else "Er is geen DNS-record voor deze naam."))
+        elif off:
+            dns_state = "none"
         elif routes_known and name in orphans:
             dns_state = "bad"
             problems.append(("warn", "Overgebleven DNS-record: wijst naar een tunnel, maar er is geen route."
@@ -156,12 +160,12 @@ def build(domain, tunnels, dns, apps, hosts, npm_address):
             elif lock == "partly":
                 problems.append(("warn", "Heeft een uitzondering op het inlogscherm."))
 
-        where = "outside" if outside else "home" if routes_known and proxy is not None else \
+        where = "outside" if outside else "off" if off else "home" if routes_known and proxy is not None else \
             "orphan" if routes_known else "unknown"
         forward = f"{proxy.get('forward_host')}:{proxy.get('forward_port')}" if proxy else \
             (service if outside and not via_npm else "")
         services.append({"host": name, "label": name[:-len(domain) - 1] or name, "where": where,
-                         "npm": npm, "tunnel": tunnel_state, "dns": dns_state, "lock": lock, "forward": forward,
+                         "npm": npm, "exact": name in routes, "tunnel": tunnel_state, "dns": dns_state, "lock": lock, "forward": forward,
                          "websockets": bool(proxy.get("allow_websocket_upgrade")) if proxy else None,
                          "problems": [{"level": level, "text": text} for level, text in problems]})
     return tunnel_cards, services
@@ -183,7 +187,7 @@ def certificates(certs, hosts, domain, now=None):
         if expires.tzinfo is None:
             expires = expires.replace(tzinfo=timezone.utc)
         days = int((expires - now).total_seconds() // 86400)
-        result.append({"name": cert.get("nice_name") or ", ".join(names), "domains": names, "days": days,
+        result.append({"id": cert.get("id"), "name": cert.get("nice_name") or ", ".join(names), "domains": names, "days": days,
                        "expires": expires.date().isoformat(), "in_use": cert.get("id") in used,
                        "state": "bad" if days < 0 else "warn" if days < CERT_WARN_DAYS else "ok"})
     return sorted(result, key=lambda c: (not c["in_use"], c["days"]))

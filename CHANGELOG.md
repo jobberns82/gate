@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 0.2.0 (2026-11-29)
+
+- Dienst toevoegen, uitzetten, aanzetten en verwijderen
+- Iemand overal uitloggen
+- Bevestiging per actie, terugdraaien als toevoegen of aanzetten mislukt
+
 ## 0.1.1 (2026-11-29)
 
 - Standaardpoort is nu 8197
