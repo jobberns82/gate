@@ -7,13 +7,13 @@ services:
     environment:
       TZ: Europe/Amsterdam
     ports:
-      - "8097:8080"
+      - "8197:8080"
     volumes:
       - /DATA/AppData/gate:/data
 x-casaos:
   main: gate
   index: /
-  port_map: "8097"
+  port_map: "8197"
   scheme: http
   architectures: [amd64]
   author: jobberns82

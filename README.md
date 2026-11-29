@@ -18,7 +18,7 @@ Gate wijzigt niets in Cloudflare of NPM.
 1. Wacht tot de GitHub Action "Docker image" groen is.
 2. Zet bij GitHub het pakket `gate` op *Public* (Package settings).
 3. ZimaOS: App Store, Custom Install, Import, en plak `docker-compose.yml`.
-4. Open `http://<ip-van-je-server>:8097` en kies een wachtwoord.
+4. Open `http://<ip-van-je-server>:8197` en kies een wachtwoord.
 
 ## Cloudflare API-token
 
