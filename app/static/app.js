@@ -251,8 +251,7 @@ function renderServices() {
       return chip;
     }));
     return el("article", `card service ${level}`,
-      el("div", "service-head", el("span", "letter", s.label.charAt(0).toUpperCase()),
-        el("div", "grow", el("h4", "", s.label), link), el("span", `where ${s.where}`, WHERE[s.where])),
+      el("div", "service-head", el("div", "grow", el("h4", "", s.label), link), el("span", `where ${s.where}`, WHERE[s.where])),
       chips,
       el("p", "meta", [s.lock ? LOCKS[s.lock] : "", s.forward ? `→ ${s.forward}` : "",
         s.websockets ? "websockets aan" : ""].filter(Boolean).join(" · ")),

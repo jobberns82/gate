@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 0.4.1 (2026-11-29)
+
+- Nachtmodus in neutraal zwart en donkergrijs
+- Letterblok bij elke dienst weggehaald
+
 ## 0.4.0 (2026-11-29)
 
 - Dienst toevoegen voor alleen thuis (alleen een proxy host in NPM)
