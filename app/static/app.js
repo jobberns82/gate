@@ -100,7 +100,6 @@ function button(text, className, onClick) {
 
 const ICONS = {
   pencil: ["M4 20l1-4L16.5 4.500a2.100 2.100 0 0 1 3 3L8 19l-4 1z", "M14.500 6.500l3 3"],
-  lock: ["M6 11h12v9H6z", "M8.500 11V8a3.500 3.500 0 0 1 7 0v3"],
   pulse: ["M3 12h4l2.500-6 4 12 2.500-6h5"],
   trash: ["M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13", "M10 11v5", "M14 11v5"],
 };
@@ -114,21 +113,30 @@ function iconButton(name, label, className, onClick) {
   return node;
 }
 
+const editable = (s) => !data.demo && !s.host.includes("*") && s.host !== data.domain;
+
+// De knoppen die altijd in de regel staan.
+function rowIcons(s) {
+  if (!editable(s)) return null;
+  const items = [];
+  if (s.proxy) items.push(iconButton("pencil", "Dienst bewerken", "secondary", () => askEdit(s)));
+  if (s.where !== "orphan") items.push(iconButton("pulse", "Controleren", "secondary", () => askCheck(s)));
+  items.push(iconButton("trash", "Verwijderen", "danger", () => askDelete(s)));
+  return el("div", "icons", ...items);
+}
+
+// De rest verschijnt pas na openklappen.
 function actionsFor(s) {
-  if (data.demo || s.host.includes("*") || s.host === data.domain) return null;
+  if (!editable(s)) return null;
   const items = [];
   if (s.where === "outside" && s.exact) items.push(button("Uitzetten", "secondary", () => askDisable(s)));
   if (s.where === "off") items.push(button("Aanzetten", "primary", () => askEnable(s)));
   if (s.where === "home") items.push(button("Van buiten aanzetten", "secondary", () => askAdd(s)));
-  if (s.login && s.where !== "orphan") {
-    // Een scherm met eigen instellingen blijft van Cloudflare; een eigen scherm ernaast kan wel.
-    if (s.login.mode !== "manual" || !s.login.own) items.push(iconButton("lock",
-      s.login.mode === "new" ? "Inlogscherm maken" : "Inlogscherm bewerken", "secondary", () => askLogin(s)));
+  // Een scherm met eigen instellingen blijft van Cloudflare; een eigen scherm ernaast kan wel.
+  if (s.login && s.where !== "orphan" && (s.login.mode !== "manual" || !s.login.own)) {
+    items.push(button(s.login.mode === "new" ? "Inlogscherm maken" : "Inlogscherm bewerken", "secondary", () => askLogin(s)));
   }
-  if (s.proxy) items.push(iconButton("pencil", "Dienst bewerken", "secondary", () => askEdit(s)));
-  if (s.where !== "orphan") items.push(iconButton("pulse", "Controleren", "secondary", () => askCheck(s)));
-  items.push(iconButton("trash", "Verwijderen", "danger", () => askDelete(s)));
-  return el("div", "buttons", ...items);
+  return items.length ? el("div", "buttons", ...items) : null;
 }
 
 let pending = null; // de actie die in het venster klaarstaat
@@ -343,23 +351,36 @@ function renderServices() {
   const query = $("search").value.trim().toLowerCase();
   const items = data.services.filter((s) => (filter === "all" || (filter === "attention" ? s.problems.length : s.where === filter))
     && s.host.includes(query));
-  $("serviceList").replaceChildren(...(items.length ? items.map((s) => {
-    const level = s.problems.some((p) => p.level === "bad") ? "bad" : s.problems.length ? "warn" : "ok";
-    const link = el("a", "", s.host);
-    if (!s.host.includes("*")) { link.href = `https://${encodeURI(s.host)}`; link.target = "_blank"; link.rel = "noopener noreferrer"; }
-    const chips = el("div", "chips", ...["npm", "tunnel", "dns"].map((key) => {
-      const chip = el("span", `chip ${s[key]}`, { npm: "NPM", tunnel: "Tunnel", dns: "DNS" }[key]);
-      chip.title = CHIPS[s[key]]; chip.setAttribute("aria-label", `${key}: ${CHIPS[s[key]]}`);
-      return chip;
-    }));
-    return el("article", `card service ${level}`,
-      el("div", "service-head", el("div", "grow", el("h4", "", s.label), link), el("span", `where ${s.where}`, WHERE[s.where])),
-      chips,
-      el("p", "meta", [s.lock ? LOCKS[s.lock] : "", s.forward ? `→ ${s.forward}` : "",
-        s.websockets ? "websockets aan" : ""].filter(Boolean).join(" · ")),
-      ...s.problems.map((p) => el("p", `problem ${p.level}`, p.text)),
-      actionsFor(s));
-  }) : [empty(query || filter !== "all" ? "Niets gevonden." : "Nog geen diensten.")]));
+  $("serviceList").replaceChildren(...(items.length ? items.map(serviceCard)
+    : [empty(query || filter !== "all" ? "Niets gevonden." : "Nog geen diensten.")]));
+}
+
+const opened = new Set(); // opengeklapte diensten blijven open na verversen
+
+function serviceCard(s) {
+  const level = s.problems.some((p) => p.level === "bad") ? "bad" : s.problems.length ? "warn" : "ok";
+  const link = el("a", "", s.host);
+  if (!s.host.includes("*")) { link.href = `https://${encodeURI(s.host)}`; link.target = "_blank"; link.rel = "noopener noreferrer"; }
+  const chips = el("div", "chips", ...["npm", "tunnel", "dns"].map((key) => {
+    const chip = el("span", `chip ${s[key]}`, { npm: "NPM", tunnel: "Tunnel", dns: "DNS" }[key]);
+    chip.title = CHIPS[s[key]]; chip.setAttribute("aria-label", `${key}: ${CHIPS[s[key]]}`);
+    return chip;
+  }));
+  const wrong = ["npm", "tunnel", "dns"].some((key) => s[key] === "bad" || s[key] === "unknown");
+  const details = el("div", "details", link,
+    el("p", "meta", [s.lock ? LOCKS[s.lock] : "", s.forward ? `→ ${s.forward}` : "",
+      s.websockets ? "websockets aan" : ""].filter(Boolean).join(" · ")),
+    ...(wrong ? [] : [chips]), ...[actionsFor(s)].filter(Boolean));
+  const toggle = button("", "toggle", () => {
+    if (!opened.delete(s.host)) opened.add(s.host);
+    show();
+  });
+  toggle.append(el("h4", "", s.label), el("span", `where ${s.where}`, WHERE[s.where]));
+  const show = () => { details.hidden = !opened.has(s.host); toggle.setAttribute("aria-expanded", String(!details.hidden)); };
+  show();
+  return el("article", `card service ${level}`,
+    el("div", "service-head", toggle, ...[rowIcons(s)].filter(Boolean)),
+    ...(wrong ? [chips] : []), ...s.problems.map((p) => el("p", `problem ${p.level}`, p.text)), details);
 }
 
 async function load(refresh) {

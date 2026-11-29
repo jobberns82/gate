@@ -21,6 +21,7 @@ Wat is van buiten bereikbaar? Cloudflare-tunnel en Nginx Proxy Manager in gewone
 - Dienst uitzetten en weer aanzetten (alleen de tunnelroute)
 - Dienst verwijderen (typ de naam ter bevestiging)
 - Iemand overal uitloggen bij Cloudflare Access
+- Eén regel per dienst; tik erop voor de details
 - Dienst bewerken in NPM (alleen de gewijzigde velden)
 - Bestaande lijst uit Cloudflare kiezen bij een nieuw inlogscherm
 - Controleknop per dienst: app, NPM, tunnel, DNS en inlogscherm (verandert niets)

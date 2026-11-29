@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 0.6.1 (2026-11-29)
+
+- Rustigere lijst: één regel per dienst, met potloodje, controle en prullenbak
+- Adres, poort, aan of uit en inlogscherm staan achter een tik op de dienst
+- NPM, Tunnel en DNS vallen alleen op als er iets mis is
+
 ## 0.6.0 (2026-11-29)
 
 - Bestaande dienst bewerken: poort, IP-adres, http of https, websockets en certificaat
