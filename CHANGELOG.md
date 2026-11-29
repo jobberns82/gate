@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 0.6.4 (2026-11-29)
+
+- Bij bewerken staat het huidige certificaat in de lijst en is het geselecteerd
+- Breed scherm: elke dienst in kolommen (naam, status, domein, beveiliging, adres)
+- Opengeklapt staan status van NPM, Tunnel en DNS en de knoppen op één regel
+
 ## 0.6.3 (2026-11-29)
 
 - “Inlogscherm” heet nu “Toegang”: Toegang instellen en Toegang wijzigen

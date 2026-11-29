@@ -205,9 +205,14 @@ function askEdit(s) {
   for (const id of ["outsideField", "nameField", "keepHelp", "loginFields"]) $(id).hidden = true;
   form.port.value = proxy.port; form.host.value = proxy.host; form.scheme.value = proxy.scheme;
   form.websockets.checked = proxy.websockets;
-  const options = [["", "Niet wijzigen"], ...fitting(s.host)];
-  if (s.where === "home" && !proxy.others.length) options.push(["none", "Geen certificaat (alleen http)"]);
-  setOptions(form.certificate, options, "");
+  // Het huidige certificaat staat altijd in de lijst en is voorgeselecteerd.
+  const current = String(proxy.certificate || ""), options = fitting(s.host);
+  const used = options.find(([value]) => value === current);
+  const known = data.certificates.find((c) => String(c.id) === current);
+  if (used) used[1] += " (huidig)";
+  else options.unshift(["", !current ? "Geen certificaat (huidig)" : known ? `${known.name} (huidig)` : "Huidig certificaat behouden"]);
+  if (current && s.where === "home" && !proxy.others.length) options.push(["none", "Geen certificaat (alleen http)"]);
+  setOptions(form.certificate, options, used ? current : "");
   $("sharedField").hidden = !proxy.others.length;
   $("sharedText").textContent = `Dit geldt ook voor ${proxy.others.join(", ")}. Ik bevestig deze wijziging.`;
 }
@@ -377,9 +382,10 @@ function serviceCard(s) {
   toggle.append(el("h4", "", s.label), el("span", `where ${s.where}`, WHERE[s.where]));
   const show = () => { details.hidden = !opened.has(s.host); toggle.setAttribute("aria-expanded", String(!details.hidden)); };
   show();
-  // Tweede regel: wat past blijft zichtbaar, de naam alleen op brede schermen.
-  const summary = el("p", "summary", el("span", "wide", link.cloneNode(true), " · "),
-    [s.lock ? LOCKS[s.lock] : "", s.forward ? `→ ${s.forward}` : ""].filter(Boolean).join(" · ") || "Geen proxy host");
+  // Smal scherm: tweede regel. Breed scherm: kolommen naast de naam.
+  const summary = el("p", "summary", el("span", "address", link.cloneNode(true)),
+    el("span", "security", s.lock ? LOCKS[s.lock] : ""),
+    el("span", "forward", s.forward ? `→ ${s.forward}` : s.npm === "ok" ? "" : "Geen proxy host"));
   summary.addEventListener("click", (e) => { if (!e.target.closest("a")) toggle.click(); });
   return el("article", `card service ${level}`,
     el("div", "service-head", toggle, ...[rowIcons(s)].filter(Boolean)), summary,
