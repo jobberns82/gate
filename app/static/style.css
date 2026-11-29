@@ -44,7 +44,7 @@ h4 { margin:0 0 4px; font-size:17px; }
 .row small { text-align:right; max-width:45%; }
 .grow { flex:1; min-width:0; }
 .empty { color:var(--soft); margin:12px 0; }
-.toolbar { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px; } .toolbar input { flex:1; min-width:180px; margin:0; }
+.toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:14px; } .toolbar input { flex:1; min-width:180px; margin:0; }
 .filters { display:flex; flex-wrap:wrap; gap:4px; background:var(--card); border:1px solid var(--line); border-radius:22px; padding:4px; }
 .filters button { border:0; background:none; color:var(--soft); font-size:.9rem; padding:7px 13px; border-radius:999px; }
 .filters button.on { background:var(--accent); color:var(--onaccent); font-weight:600; }
@@ -74,6 +74,8 @@ input:not([type=checkbox]) { display:block; width:100%; margin-top:4px; padding:
 .service .buttons { margin-top:9px; gap:8px; } .service .buttons button { padding:5px 11px; font-size:13.5px; border-radius:10px; }
 .danger { padding:11px 18px; color:var(--red); background:none; border:1px solid color-mix(in srgb, var(--red) 40%, transparent); border-radius:12px; }
 .primary:disabled { opacity:.5; }
+.add { flex:none; padding:8px 13px; font-size:14px; font-weight:600; color:var(--accent); background:none; border:1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius:10px; }
+@media (max-width: 520px) { .filters button { padding-left:9px; padding-right:9px; font-size:13.5px; } .filters { gap:0; } }
 .service .buttons button.icon { display:grid; place-items:center; width:36px; height:34px; padding:0; }
 .icon svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .where.off { border:1px dashed var(--soft); background:none; }

@@ -1,5 +1,9 @@
 # Wijzigingen
 
+## 0.5.2 (2026-11-29)
+
+- Kleinere knop voor dienst toevoegen, naast het zoekveld
+
 ## 0.5.1 (2026-11-29)
 
 - Statusmelding op het overzicht is nu een kleine regel

@@ -64,7 +64,6 @@
 
 <section id="services" data-page hidden>
   <div class="toolbar">
-    <button type="button" id="addButton" class="primary">+ Dienst toevoegen</button>
     <div class="filters" id="filters">
       <button type="button" data-filter="all" class="on">Alles</button>
       <button type="button" data-filter="outside">Van buiten</button>
@@ -72,6 +71,7 @@
       <button type="button" data-filter="attention">Aandacht</button>
     </div>
     <input type="search" id="search" placeholder="Zoeken" aria-label="Zoeken">
+    <button type="button" id="addButton" class="add" title="Dienst toevoegen" aria-label="Dienst toevoegen">+ Dienst</button>
   </div>
   <div id="serviceList" class="services"></div>
   <p class="help">NPM = proxy host. Tunnel = route in Cloudflare. DNS = record dat naar de tunnel wijst.</p>
