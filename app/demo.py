@@ -22,6 +22,7 @@ def data():
     hosts = [{"domain_names": [f"{n}.{DOMAIN}"], "enabled": True, "certificate_id": 1, "forward_host": NPM,
               "forward_port": port, "allow_websocket_upgrade": n != "films", "meta": {"nginx_online": True}}
              for n, port in (("fotos", 2342), ("films", 8096), ("files", 8081), ("status", 8090), ("server", 82))]
+    policies = [{"id": "regel-thuis", "name": "Thuisgebruikers", "reusable": True, **allow}]
     certs = [{"id": 1, "nice_name": f"*.{DOMAIN}", "domain_names": [f"*.{DOMAIN}"],
               "expires_on": stamp(days=-64)}]
     log = [{"created_at": stamp(**ago), "user_email": mail, "app_domain": f"{app}.{DOMAIN}", "allowed": ok,
@@ -29,5 +30,5 @@ def data():
            for ago, mail, app, ok in (({"hours": 1}, "jij@voorbeeld.nl", "fotos", True),
                                       ({"hours": 9}, "onbekend@example.com", "files", False),
                                       ({"days": 2}, "jij@voorbeeld.nl", "films", True))]
-    return {"domain": DOMAIN, "npm_address": NPM, "tunnels": tunnels, "dns": dns, "apps": apps,
+    return {"domain": DOMAIN, "npm_address": NPM, "tunnels": tunnels, "dns": dns, "apps": apps, "policies": policies,
             "hosts": hosts, "certs": certs, "logins": log}

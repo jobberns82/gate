@@ -1,5 +1,14 @@
 # Wijzigingen
 
+## 0.6.0 (2026-11-29)
+
+- Bestaande dienst bewerken: poort, IP-adres, http of https, websockets en certificaat
+- Bij een nieuw inlogscherm een bestaande lijst uit Cloudflare kiezen
+- Controleknop per dienst
+- Logboek van wijzigingen
+- Noodknop: alles van buiten uit en later weer aan
+- Potloodje bewerkt de dienst, het slotje het inlogscherm
+
 ## 0.5.2 (2026-11-29)
 
 - Kleinere knop voor dienst toevoegen, naast het zoekveld

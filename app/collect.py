@@ -10,8 +10,8 @@ CACHE_SECONDS, FRESH_SECONDS = 60, 5
 
 
 class Collector:
-    def __init__(self, config, paused):
-        self.config, self.paused = config, paused
+    def __init__(self, config, paused, stops):
+        self.config, self.paused, self.stops = config, paused, stops
         self.lock, self.cache = threading.Lock(), None
 
     def clear(self):
@@ -44,7 +44,7 @@ class Collector:
         if cfg["demo"]:
             data = demo.data()
         else:
-            data = dict.fromkeys(("tunnels", "dns", "apps", "hosts", "certs", "logins"))
+            data = dict.fromkeys(("tunnels", "dns", "apps", "hosts", "certs", "logins", "policies"))
             data["domain"] = cfg["domain"]
             data["npm_address"] = urlsplit(cfg["npm_url"]).hostname if cfg["npm_url"] else None
             if not cfg["domain"]:
@@ -62,6 +62,7 @@ class Collector:
                     data["dns"] = attempt(lambda: cf.dns_records(zone))
                     data["apps"] = attempt(lambda: cf.access_apps(account))
                     data["logins"] = attempt(lambda: cf.logins(account))
+                    data["policies"] = attempt(lambda: cf.access_policies(account))
             if "NPM-inlog" not in missing:
                 npm = attempt(lambda: Npm(cfg["npm_url"], cfg["npm_email"], cfg["npm_password"]).read())
                 if npm:
@@ -70,7 +71,7 @@ class Collector:
         def process():
             tunnels, services = overview.build(data["domain"], data["tunnels"], data["dns"], data["apps"],
                                                data["hosts"], data["npm_address"],
-                                               () if cfg["demo"] else self.paused.names()) \
+                                               () if cfg["demo"] else self.paused.names() | self.stops.names()) \
                 if data["domain"] else ([], [])
             certs = overview.certificates(data["certs"], data["hosts"], data["domain"])
             return {"tunnels": tunnels, "services": services, "certificates": certs,
@@ -80,6 +81,8 @@ class Collector:
         result = attempt(process) or {"tunnels": [], "services": [], "certificates": [], "logins": None,
                                       "attention": []}
         complete = not missing and not errors
+        result["policies"] = overview.policy_choices(data["policies"])
+        result["stopped"] = 0 if cfg["demo"] else len(self.stops.names())
         return {**result, "domain": data["domain"], "npm_address": data["npm_address"], "demo": cfg["demo"], "missing": missing, "errors": errors, "complete": complete,
                 "known": {k: data[k] is not None for k in ("tunnels", "dns", "apps", "hosts", "certs", "logins")},
                 "time": time.time()}

@@ -21,6 +21,12 @@ Wat is van buiten bereikbaar? Cloudflare-tunnel en Nginx Proxy Manager in gewone
 - Dienst uitzetten en weer aanzetten (alleen de tunnelroute)
 - Dienst verwijderen (typ de naam ter bevestiging)
 - Iemand overal uitloggen bij Cloudflare Access
+- Dienst bewerken in NPM (alleen de gewijzigde velden)
+- Bestaande lijst uit Cloudflare kiezen bij een nieuw inlogscherm
+- Controleknop per dienst: app, NPM, tunnel, DNS en inlogscherm (verandert niets)
+- Logboek (`logboek.json`, de laatste 300 wijzigingen)
+- Noodknop: haalt alle tunnelroutes van je domein weg en zet ze later terug (`noodstop.json`).
+  Andere domeinen in de tunnel en DNS-records die niet via de tunnel lopen blijven staan.
 - Inlogscherm per dienst: maken, e-mailadressen en duur aanpassen, weghalen (typ de naam)
 - Gate past alleen inlogschermen aan met één regel op e-mailadres. Andere pas je in Cloudflare aan.
 

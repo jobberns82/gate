@@ -2,7 +2,7 @@ import copy, json, os, tempfile, threading, unittest, urllib.error, urllib.reque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from app import clients, demo, overview
+from app import check, clients, demo, overview
 from app.config import Config
 from app.server import App, make_handler
 
@@ -60,6 +60,10 @@ class Fake(BaseHTTPRequestHandler):
         body = self.body()
         if not self.broken():
             parts = urlsplit(self.path).path.split("/access/")
+            if "/nginx/proxy-hosts/" in self.path:
+                host = next(h for h in D["hosts"] if str(h["id"]) == self.path.rsplit("/", 1)[1])
+                host.update(body)
+                return self.reply(host)
             if len(parts) == 2:
                 kind, *rest = parts[1].split("/")
                 if kind == "policies" or "policies" in rest:
@@ -95,6 +99,8 @@ class Fake(BaseHTTPRequestHandler):
         if self.broken():
             return
         path = urlsplit(self.path).path
+        if path == "/":
+            return self.reply({})
         if any(part in path for part in DENY):
             return self.reply({"success": False}, 403)
         if path == "/api/nginx/proxy-hosts":
@@ -106,6 +112,8 @@ class Fake(BaseHTTPRequestHandler):
             return self.reply({"success": True, "result": found})
         if "/access/policies/" in path:
             return self.reply({"success": True, "result": D["policies"][path.rsplit("/", 1)[1]]})
+        if path.endswith("/access/policies"):
+            return self.reply({"success": True, "result": list(D["policies"].values())})
         if path.endswith("/configurations"):
             result = {"config": {"warp-routing": {"enabled": False}, "ingress": D["tunnels"][0]["ingress"]}}
         elif path == "/zones":
@@ -194,7 +202,8 @@ class ServerTest(unittest.TestCase):
         D.clear(), D.update(copy.deepcopy(FRESH))
         for number, host in enumerate(D["hosts"], 10):
             host["id"] = number
-        D["policies"] = {p["id"]: copy.deepcopy(p) for a in D["apps"] for p in a["policies"]}
+        D["policies"] = {p["id"]: copy.deepcopy(p)
+                         for p in [*D["policies"], *(p for a in D["apps"] for p in a["policies"])]}
         for number, record in enumerate(D["dns"]):
             record["id"] = f"r{number}"
         self.folder = tempfile.TemporaryDirectory()
@@ -472,6 +481,100 @@ class ActionTest(ServerTest):
         before = (len(D["apps"]), len(D["policies"]), len(D["hosts"]), len(D["dns"]))
         self.assertFalse(self.act("add", outside=True, name="nieuw", port="9000", emails="a@voorbeeld.nl", duration="24h")["ok"])
         self.assertEqual((len(D["apps"]), len(D["policies"]), len(D["hosts"]), len(D["dns"])), before)
+
+    def test_existing_policy(self):
+        D["apps"].pop()
+        count = len(D["policies"])
+        names = [p["name"] for p in self.call("/api/overview")[1]["policies"]]
+        self.assertIn("Thuisgebruikers", names)
+        self.assertTrue(self.login("status", policy="regel-thuis", duration="24h")["ok"])
+        self.assertEqual([m for m, _ in self.writes()], ["POST"])
+        self.assertEqual(len(D["policies"]), count)
+        self.assertTrue(self.login("status", "unlock", confirm=f"status.{demo.DOMAIN}")["ok"])
+        self.assertIn("regel-thuis", D["policies"])
+        result = self.act("add", outside=True, name="nieuw", port="9000", policy="regel-thuis", duration="24h")
+        self.assertTrue(result["ok"], result)
+        D["policies"]["regel-thuis"]["include"] = [{"everyone": {}}]
+        SEEN.clear()
+        self.assertFalse(self.act("add", outside=True, name="ander", port="9000", policy="regel-thuis",
+                                  duration="24h")["ok"])
+        self.assertEqual(self.writes(), [])
+
+    def edit(self, name="fotos", **body):
+        fields = {"host": f"{name}.{demo.DOMAIN}", "port": "2342", "address": demo.NPM, "scheme": "http",
+                  "websockets": True, "certificate": "", **body}
+        return self.act("edit", **fields)
+
+    def test_edit(self):
+        D["hosts"][0]["forward_scheme"] = "http"
+        D["hosts"][0]["advanced_config"] = "blijft"
+        self.assertTrue(self.edit()["ok"])
+        self.assertEqual(self.writes(), [])
+        self.assertTrue(self.edit(port="3000")["ok"])
+        self.assertEqual((D["hosts"][0]["forward_port"], D["hosts"][0]["advanced_config"]), (3000, "blijft"))
+        for body in ({"port": "0"}, {"certificate": "none"}, {"certificate": "55"}, {"address": "a b"}):
+            SEEN.clear()
+            self.assertFalse(self.edit(**body)["ok"], body)
+            self.assertEqual(self.writes(), [])
+        D["hosts"][0]["domain_names"].append("ander.lan")
+        self.assertFalse(self.edit(port="3001")["ok"])
+        self.assertTrue(self.edit(port="3001", shared_ok=True)["ok"])
+
+    def test_stop_and_resume(self):
+        wild = f"*.{demo.DOMAIN}"
+        D["tunnels"][0]["ingress"].insert(-1, {"hostname": wild, "service": "https://127.0.0.1:443"})
+        D["tunnels"][0]["ingress"].insert(0, {"hostname": "elders.example.com", "service": "http://x:1"})
+        before = copy.deepcopy(D["tunnels"][0]["ingress"])
+        self.assertFalse(self.act("stop", confirm="nee")["ok"])
+        self.assertEqual(self.writes(), [])
+        self.call("/api/settings", {"npm_url": "http://127.0.0.1:1", "npm_password": "x"})  # NPM plat
+        result = self.act("stop", confirm="STOP")
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(self.routes(), ["elders.example.com", None])
+        self.assertTrue(self.act("stop", confirm="stop")["ok"])  # tweede keer wist niets
+        self.assertEqual(self.call("/api/overview?refresh=1")[1]["stopped"], 6)
+        result = self.act("resume", allow_open=True)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(D["tunnels"][0]["ingress"], before)
+        self.assertFalse(self.act("resume")["ok"])
+
+    def test_resume_asks_when_open(self):
+        D["apps"].pop()
+        self.assertTrue(self.act("stop", confirm="stop")["ok"])
+        SEEN.clear()
+        self.assertTrue(self.act("resume")["needs_open"])
+        self.assertEqual(self.writes(), [])
+
+    def test_single_service_after_stop(self):
+        name = f"fotos.{demo.DOMAIN}"
+        self.assertTrue(self.act("stop", confirm="stop")["ok"])
+        self.assertTrue(self.act("enable", host=name)["ok"])
+        self.assertTrue(self.act("disable", host=name)["ok"])
+        self.assertTrue(self.act("resume", allow_open=True)["ok"])
+        self.assertNotIn(name, self.routes())  # los uitgezet blijft uit
+
+    def test_check_and_log(self):
+        old, check.NPM_PORTS = check.NPM_PORTS, {"https": 1, "http": 1}
+        try:
+            D["hosts"][0].update(forward_host="127.0.0.1", forward_port=urlsplit(self.fake_url).port,
+                                 forward_scheme="http")
+            D["dns"].clear()
+            result = self.act("check", host=f"fotos.{demo.DOMAIN}")
+            self.assertTrue(result["ok"], result)
+            text = " ".join(s["text"] for s in result["steps"])
+            self.assertIn("De app op 127.0.0.1", text)
+            self.assertIn("luistert niets", text)
+            self.assertIn("geen DNS-record", text)
+            self.assertEqual(self.writes(), [])
+        finally:
+            check.NPM_PORTS = old
+        self.assertEqual(self.call("/api/log")[1]["items"], [])
+        self.act("revoke", email="jij@voorbeeld.nl")
+        self.act("delete", host=f"fotos.{demo.DOMAIN}", confirm="fout")
+        items = self.call("/api/log")[1]["items"]
+        self.assertEqual([(i["title"], i["ok"]) for i in items],
+                         [("Dienst verwijderd", False), ("Overal uitgelogd", True)])
+        self.assertNotIn("npm-geheim", json.dumps(items))
 
     def test_revoke_and_demo(self):
         self.assertTrue(self.act("revoke", email="jij@voorbeeld.nl")["ok"])

@@ -8,6 +8,7 @@ from .actions import Actions, Paused
 from .auth import Auth, SESSION_SECONDS
 from .collect import Collector
 from .config import Config
+from .journal import Journal
 
 log = logging.getLogger("gate")
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -29,8 +30,10 @@ class App:
         self.config = Config(os.path.join(data_dir, "config.json"))
         self.auth = Auth(os.path.join(data_dir, "auth.json"))
         paused = Paused(os.path.join(data_dir, "uitgezet.json"))
-        self.collector = Collector(self.config, paused)
-        self.actions = Actions(self.config, paused)
+        stops = Paused(os.path.join(data_dir, "noodstop.json"))
+        self.journal = Journal(os.path.join(data_dir, "logboek.json"))
+        self.collector = Collector(self.config, paused, stops)
+        self.actions = Actions(self.config, paused, stops, self.journal)
 
 
 def make_handler(app):
@@ -106,12 +109,14 @@ def make_handler(app):
                     return self.send(200, {"logged_in": logged_in, "configured": app.auth.configured,
                                            "can_setup": not app.auth.configured and self.direct(),
                                            "version": VERSION if logged_in else None})
-                if path not in ("/api/overview", "/api/settings"):
+                if path not in ("/api/overview", "/api/settings", "/api/log"):
                     return self.send(404, {"error": "Niet gevonden"})
                 if not logged_in:
                     return self.send(401, {"error": "Log eerst in."})
                 if path == "/api/settings":
                     return self.send(200, app.config.public())
+                if path == "/api/log":
+                    return self.send(200, {"items": app.journal.items()})
                 self.send(200, app.collector.get(refresh=parts.query == "refresh=1"))
             except ConnectionError:
                 pass  # de browser sloot de verbinding voordat het antwoord binnen was

@@ -19,6 +19,7 @@
     <button data-tab="home" class="active">Overzicht</button>
     <button data-tab="services">Diensten</button>
     <button data-tab="logins">Inlogpogingen</button>
+    <button data-tab="log">Logboek</button>
     <button data-tab="settings">Instellingen</button>
   </nav>
   <div class="right">
@@ -60,6 +61,10 @@
     <div><h3>Tunnel</h3><div id="tunnels" class="card list"></div>
       <h3>Certificaten</h3><div id="certs" class="card list"></div></div>
   </div>
+  <div class="buttons emergency" id="emergency" hidden>
+    <button type="button" class="primary" id="resumeButton" hidden>Alles weer aanzetten</button>
+    <button type="button" class="danger small" id="stopButton">Noodknop: alles van buiten uit</button>
+  </div>
 </section>
 
 <section id="services" data-page hidden>
@@ -86,6 +91,11 @@
   </form>
   <h3>Laatste inlogpogingen bij Cloudflare Access</h3>
   <div id="loginList" class="card list"></div>
+</section>
+
+<section id="log" data-page hidden>
+  <h3>Wat er via Gate is gewijzigd</h3>
+  <div id="logList" class="card list"></div>
 </section>
 
 <section id="settings" data-page hidden>
@@ -136,21 +146,22 @@
     <p class="help" id="dialogText"></p>
     <div id="addFields">
       <label class="check" id="outsideField"><input type="checkbox" name="outside"> Ook van buiten bereikbaar (via Cloudflare)</label>
-      <label>Naam<span class="suffixed"><input name="name" autocapitalize="none" spellcheck="false" placeholder="files"><span id="suffix"></span></span></label>
+      <label id="nameField">Naam<span class="suffixed"><input name="name" autocapitalize="none" spellcheck="false" placeholder="files"><span id="suffix"></span></span></label>
       <label>Poort van de app<input name="port" inputmode="numeric" placeholder="8080"></label>
       <label>De app zelf gebruikt<select name="scheme"><option value="http">http</option><option value="https">https</option></select></label>
       <label>IP-adres van de app<input name="host" inputmode="decimal"></label>
       <label class="check"><input type="checkbox" name="websockets"> Websockets aan</label>
       <label>Certificaat<select name="certificate"></select></label>
-      <p class="help">Bestaat de naam al in NPM, dan blijven poort en instellingen daar zoals ze zijn.</p>
+      <p class="help" id="keepHelp">Bestaat de naam al in NPM en zet je hem ook buiten aan, dan blijven poort en instellingen daar zoals ze zijn.</p>
     </div>
     <div id="loginFields">
       <label class="check" id="ownField"><input type="checkbox" name="own"> Eigen inlogscherm alleen voor deze dienst</label>
-      <label><span id="emailsLabel">Wie mag erin</span><textarea name="emails" rows="3" autocapitalize="none" spellcheck="false" placeholder="naam@voorbeeld.nl"></textarea></label>
+      <label id="policyField">Wie mag erin<select name="policy"></select></label>
+      <label id="emailsField"><span id="emailsLabel">E-mailadressen</span><textarea name="emails" rows="3" autocapitalize="none" spellcheck="false" placeholder="naam@voorbeeld.nl"></textarea></label>
       <p class="help" id="emailsHelp">Eén e-mailadres per regel.</p>
       <label>Ingelogd blijven<select name="duration"></select></label>
-      <label class="check warning" id="sharedField"><input type="checkbox" name="shared_ok"> <span id="sharedText"></span></label>
     </div>
+    <label class="check warning" id="sharedField"><input type="checkbox" name="shared_ok"> <span id="sharedText"></span></label>
     <label class="check" id="npmField"><input type="checkbox" name="delete_npm" checked> Ook de proxy host in NPM verwijderen</label>
     <label id="confirmField">Typ ter bevestiging <b id="confirmName"></b><input name="confirm" autocapitalize="none" spellcheck="false"></label>
     <label class="check warning" id="openField"><input type="checkbox" name="allow_open"> Toch doorgaan, ook zonder volledig inlogscherm</label>

@@ -125,6 +125,9 @@ class Cloudflare:
         return self.call(method, f"/accounts/{account}/access/{path}",
                          f"Account: Access: Apps and Policies: {level}", body).get("result")
 
+    def access_policies(self, account):
+        return self.pages(f"/accounts/{account}/access/policies", "Account: Access: Apps and Policies: Read")
+
     def logins(self, account):
         return self.get(f"/accounts/{account}/access/logs/access_requests",
                         "Account: Access: Audit Logs: Read", limit=50, direction="desc").get("result") or []
@@ -165,6 +168,10 @@ class Npm:
     def create_host(self, host):
         return self.call("POST", "/proxy-hosts", "Het NPM-account mag niets aanmaken. Zet Proxy Hosts op Manage.",
                          host)["id"]
+
+    def update_host(self, number, fields):
+        self.call("PUT", f"/proxy-hosts/{int(number)}",
+                  "Het NPM-account mag niets wijzigen. Zet Proxy Hosts op Manage.", fields)
 
     def delete_host(self, number):
         self.call("DELETE", f"/proxy-hosts/{int(number)}",

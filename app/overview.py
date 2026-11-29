@@ -87,6 +87,19 @@ def simple_policy(app):
     return policy
 
 
+def usable_policy(policy):
+    """Een bestaande regel die Gate aan een nieuw inlogscherm mag koppelen: toelaten, niet voor iedereen."""
+    include = policy.get("include") or []
+    return bool(policy.get("id")) and policy.get("decision") == "allow" and bool(include) \
+        and policy.get("reusable", True) is not False and not any("everyone" in rule for rule in include)
+
+
+def policy_choices(policies):
+    return [{"id": p["id"], "name": p.get("name") or "Naamloos",
+             "emails": [r["email"]["email"] for r in p["include"] if (r.get("email") or {}).get("email")]}
+            for p in policies or [] if usable_policy(p)]
+
+
 def login_info(name, apps):
     """Wat Gate met het inlogscherm van deze naam kan: new, edit of manual."""
     whole, _ = split_apps(apps)
@@ -211,7 +224,13 @@ def build(domain, tunnels, dns, apps, hosts, npm_address, paused=()):
         forward = f"{proxy.get('forward_host')}:{proxy.get('forward_port')}" if proxy else \
             (service if outside and not via_npm else "")
         login = None if apps is None or "*" in name else login_info(name, apps)
-        services.append({"login": login, "host": name, "label": name[:-len(domain) - 1] or name, "where": where,
+        own = proxies.get(name)
+        editable = None if own is None else {
+            "host": own.get("forward_host"), "port": own.get("forward_port"),
+            "scheme": own.get("forward_scheme") or "http", "websockets": bool(own.get("allow_websocket_upgrade")),
+            "certificate": own.get("certificate_id") or 0,
+            "others": sorted(d for d in own.get("domain_names") or [] if d.lower() != name)}
+        services.append({"proxy": editable, "login": login, "host": name, "label": name[:-len(domain) - 1] or name, "where": where,
                          "npm": npm, "exact": name in routes, "tunnel": tunnel_state, "dns": dns_state, "lock": lock, "forward": forward,
                          "websockets": bool(proxy.get("allow_websocket_upgrade")) if proxy else None,
                          "problems": [{"level": level, "text": text} for level, text in problems]})
