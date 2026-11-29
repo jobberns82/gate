@@ -1,5 +1,9 @@
 # Wijzigingen
 
+## 0.5.1 (2026-11-29)
+
+- Statusmelding op het overzicht is nu een kleine regel
+
 ## 0.5.0 (2026-11-29)
 
 - Overzichten als compacte lijst onder elkaar in plaats van kolommen
