@@ -655,6 +655,7 @@ class ActionTest(ServerTest):
         result = self.call("/api/overview?refresh=1")[1]
         self.assertEqual([c["name"] for c in result["containers"] if not c["covered"]], ["notities"])
         self.assertIn("Draait zonder toegang. Er is geen reverse proxy ingesteld.", [a["text"] for a in result["attention"]])
+        self.assertIn("notities", [a.get("container") for a in result["attention"]])  # de melding hoort bij een container
         self.call("/api/settings", {"ignored": ["notities"]})
         result = self.call("/api/overview?refresh=1")[1]
         self.assertNotIn("notities", [a["title"] for a in result["attention"]])

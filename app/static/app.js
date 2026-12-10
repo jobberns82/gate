@@ -64,10 +64,8 @@ function render() {
   $("certDays").textContent = cert ? `${Math.max(cert.days, 0)} d` : "–";
   $("certText").textContent = cert ? (cert.days < 0 ? "verlopen" : "nog geldig") : "";
 
-  $("attention").replaceChildren(...(data.attention.length
-    ? data.attention.map((a) => row(a.level, a.title, a.text))
+  $("attention").replaceChildren(...(data.attention.length ? data.attention.map(attentionRow)
     : [empty(data.complete ? "Geen meldingen." : "Status nog niet beschikbaar.")]));
-  renderContainers();
   $("importCard").hidden = !data.import_available;
   $("tunnels").replaceChildren(...(data.tunnels.length ? data.tunnels.map((t) => row(t.state, t.name,
     t.label + (t.since ? ` sinds ${when(t.since)}` : ""), t.connections ? `${t.connections} verbindingen` : ""))
@@ -89,26 +87,22 @@ function render() {
   renderServices();
 }
 
-// Containers die draaien: met of zonder toegang. Zonder toegang staat bovenaan, met één knop om dat te regelen.
-function renderContainers() {
-  const found = data.containers;
-  if (found === null) return $("containers").replaceChildren(empty("Docker is niet bereikbaar. Koppel /var/run/docker.sock."));
-  if (!found.length) return $("containers").replaceChildren(empty("Geen containers met een poort gevonden."));
-  const rank = (c) => (c.covered ? 2 : c.ignored ? 1 : 0);
-  const rows = [...found].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => {
-    const state = c.covered ? "ok" : c.ignored ? "grey" : "warn";
-    const text = c.covered ? c.hosts.join(", ") : c.ignored ? "Geen toegang nodig" : "Geen toegang ingesteld";
-    const buttons = [];
-    if (!c.covered && !data.demo && data.complete) {
-      buttons.push(button("Toegang instellen", "secondary small", () => askAdd(null, c)));
-    }
-    if (!c.covered) {
-      buttons.push(button(c.ignored ? "Weer melden" : "Niet nodig", "secondary small", () => ignore(c.name, !c.ignored)));
-    }
-    return el("div", `row ${state}`, el("i"), el("div", "grow", el("b", "", c.name), el("span", "", text)),
-      buttons.length ? el("div", "buttons", ...buttons) : null);
-  });
-  $("containers").replaceChildren(...rows);
+// Een melding over een container heeft twee knoppen: toegang instellen, of dat het niet nodig is.
+function attentionRow(a) {
+  const container = a.container && (data.containers || []).find((c) => c.name === a.container);
+  if (!container) return row(a.level, a.title, a.text);
+  const buttons = [];
+  if (!data.demo && data.complete) buttons.push(button("Toegang instellen", "primary", () => askAdd(null, container)));
+  buttons.push(button("Niet nodig", "secondary", () => ignore(container.name, true)));
+  return el("div", `row ${a.level}`, el("i"), el("div", "grow", el("b", "", a.title), el("span", "", a.text)),
+    el("div", "buttons", ...buttons));
+}
+
+// Containers waarvoor de melding uit staat, met een knop om hem weer aan te zetten.
+function renderIgnored() {
+  $("ignoredCard").hidden = !ignored.length;
+  $("ignoredList").replaceChildren(...ignored.map((name) => el("div", "row grey", el("i"),
+    el("div", "grow", el("b", "", name)), el("div", "buttons", button("Weer melden", "secondary", () => ignore(name, false))))));
 }
 
 async function ignore(name, on) {
@@ -133,6 +127,8 @@ function button(text, className, onClick) {
 const ICONS = {
   pencil: ["M4 20l1-4L16.5 4.500a2.100 2.100 0 0 1 3 3L8 19l-4 1z", "M14.500 6.500l3 3"],
   pulse: ["M3 12h4l2.500-6 4 12 2.500-6h5"],
+  globe: ["M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z", "M3 12h18", "M12 3c2.500 2.500 3.800 5.500 3.800 9s-1.300 6.500-3.800 9c-2.500-2.500-3.800-5.500-3.800-9S9.500 5.500 12 3z"],
+  lock: ["M6 11h12v9H6z", "M8.500 11V8a3.500 3.500 0 0 1 7 0v3"],
   trash: ["M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13", "M10 11v5", "M14 11v5"],
 };
 
@@ -147,28 +143,21 @@ function iconButton(name, label, className, onClick) {
 
 const editable = (s) => !data.demo && !s.host.includes("*") && s.host !== data.domain;
 
-// De knoppen die altijd in de regel staan.
+// De knoppen staan altijd op dezelfde plek in de regel. Een knop die niet kan, laat een lege plek.
 function rowIcons(s) {
   if (!editable(s)) return null;
-  const items = [];
-  if (s.proxy) items.push(iconButton("pencil", "Dienst bewerken", "secondary", () => askEdit(s)));
-  if (s.where !== "orphan") items.push(iconButton("pulse", "Controleren", "secondary", () => askCheck(s)));
-  items.push(iconButton("trash", "Verwijderen", "danger", () => askDelete(s)));
-  return el("div", "icons", ...items);
-}
-
-// De rest verschijnt pas na openklappen.
-function actionsFor(s) {
-  if (!editable(s)) return null;
-  const items = [];
-  if (s.where === "outside" && s.exact) items.push(button("Externe toegang stoppen", "secondary", () => askDisable(s)));
-  if (s.where === "off") items.push(button("Externe toegang hervatten", "primary", () => askEnable(s)));
-  if (s.where === "home") items.push(button("Externe toegang inschakelen", "secondary", () => askAdd(s)));
+  const slot = (condition, icon, label, className, onClick) =>
+    condition ? iconButton(icon, label, `secondary ${className}`.trim(), onClick) : el("span", "slot");
   // Een scherm met eigen instellingen blijft van Cloudflare; een eigen scherm ernaast kan wel.
-  if (s.login && s.where !== "orphan" && (s.login.mode !== "manual" || !s.login.own)) {
-    items.push(button(s.login.mode === "new" ? "Toegang instellen" : "Toegang wijzigen", "secondary", () => askLogin(s)));
-  }
-  return items.length ? el("div", "buttons", ...items) : null;
+  const login = s.login && s.where !== "orphan" && (s.login.mode !== "manual" || !s.login.own);
+  return el("div", "icons",
+    s.where === "outside" && s.exact ? slot(true, "globe", "Externe toegang stoppen", "on", () => askDisable(s))
+      : s.where === "off" ? slot(true, "globe", "Externe toegang hervatten", "stopped", () => askEnable(s))
+      : slot(s.where === "home", "globe", "Extern bereikbaar maken", "", () => askAdd(s)),
+    slot(login, "lock", s.login && s.login.mode === "new" ? "Toegang instellen (inloggen via Cloudflare)" : "Toegang wijzigen", "", () => askLogin(s)),
+    slot(s.proxy, "pencil", "Dienst bewerken", "", () => askEdit(s)),
+    slot(s.where !== "orphan", "pulse", "Controleren", "", () => askCheck(s)),
+    iconButton("trash", "Verwijderen", "danger", () => askDelete(s)));
 }
 
 let pending = null; // de actie die in het venster klaarstaat
@@ -189,7 +178,8 @@ function ask({ title, text, ok, path, body, fields = [], confirm = "" }) {
   $("ownField").hidden = true;
   $("dialogRemove").hidden = true;
   $("sharedField").hidden = true;
-  for (const id of ["nameField", "keepHelp", "emailsField"]) $(id).hidden = false;
+  for (const id of ["nameField", "keepHelp", "emailsField", "containerField"]) $(id).hidden = false;
+  $("more").open = false;
   form.certificate.closest("label").hidden = false;
   form.elements.name.oninput = null;
   form.outside.onchange = null;
@@ -234,7 +224,8 @@ function askEdit(s) {
     body: (f) => ({ host: s.host, port: f.port.value, address: f.host.value, scheme: f.scheme.value,
       websockets: f.websockets.checked, certificate: f.certificate.value, shared_ok: f.shared_ok.checked }) });
   const form = $("dialogForm");
-  for (const id of ["outsideField", "nameField", "keepHelp", "loginFields"]) $(id).hidden = true;
+  for (const id of ["outsideField", "nameField", "keepHelp", "loginFields", "containerField"]) $(id).hidden = true;
+  $("more").open = true;
   form.port.value = proxy.port; form.host.value = proxy.host; form.scheme.value = proxy.scheme;
   form.websockets.checked = proxy.websockets;
   // Het huidige certificaat staat altijd in de lijst en is voorgeselecteerd.
@@ -272,6 +263,30 @@ async function loadLog() {
   } catch (e) { $("logList").replaceChildren(empty(e.message)); }
 }
 
+// Een lijst met draaiende containers: kiezen vult naam, adres en poort in. Zonder keuze vul je alles zelf in.
+function containerChoice(form, service, container, certificates) {
+  const choices = [];
+  for (const c of [...(data.containers || [])].sort((a, b) => Number(a.covered) - Number(b.covered) || a.name.localeCompare(b.name))) {
+    for (const p of c.ports) choices.push({ c, p, label: `${c.name}${c.ports.length > 1 ? ` (poort ${p.port})` : ""}${c.covered ? " · heeft al toegang" : ""}` });
+  }
+  $("containerField").hidden = Boolean(service) || !choices.length;
+  const select = form.container;
+  select.replaceChildren(...[["", "Zelf invullen"], ...choices.map((x, i) => [String(i), x.label])]
+    .map(([value, text]) => { const o = el("option", "", text); o.value = value; return o; }));
+  select.onchange = () => {
+    const picked = choices[Number(select.value)];
+    if (!picked) return;
+    const name = form.elements.name;
+    if (!name.dataset.own) name.value = picked.c.name.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
+    form.host.value = picked.p.address || ""; form.port.value = picked.p.port;
+    certificates();
+  };
+  if (container) {  // vanuit een melding: deze container staat al gekozen
+    const at = choices.findIndex((x) => x.c.name === container.name);
+    if (at >= 0) { select.value = String(at); select.onchange(); }
+  }
+}
+
 function askAdd(service, container) {
   ask({ title: service ? "Externe toegang inschakelen" : "Dienst toevoegen", text: "", ok: service ? "Inschakelen" : "Toevoegen", path: "add", fields: ["add"],
     body: (f) => ({ outside: f.outside.checked, name: f.elements.name.value, port: f.port.value, scheme: f.scheme.value, host: f.host.value,
@@ -286,7 +301,9 @@ function askAdd(service, container) {
     if (!form.outside.checked) options.push(["none", "Geen certificaat (alleen http)"]);
     setOptions(form.certificate, options, form.certificate.value);
   };
-  form.elements.name.oninput = certificates;
+  delete form.elements.name.dataset.own;
+  form.elements.name.oninput = () => { form.elements.name.dataset.own = "1"; certificates(); };
+  containerChoice(form, service, container, certificates);
   const mode = () => {
     const outside = form.outside.checked;
     certificates();
@@ -294,9 +311,10 @@ function askAdd(service, container) {
     $("openField").hidden = true;
     form.allow_open.checked = false;
     $("dialogText").textContent = outside ? "Gate maakt de proxy host, het certificaat, het DNS-record en de tunnelroute. De dienst wordt extern bereikbaar."
-      : "Intern: alleen een proxy host met certificaat. Cloudflare blijft ongewijzigd.";
+      : "Alleen intern: Gate maakt een proxy host met certificaat. Cloudflare blijft ongewijzigd.";
   };
   $("outsideField").hidden = Boolean(service);
+  $("keepHelp").hidden = !service;
   form.outside.checked = Boolean(service);
   form.outside.onchange = mode;
   mode();
@@ -306,12 +324,6 @@ function askAdd(service, container) {
     form.elements.name.value = service.label;
     const [host, port] = service.forward.split(":");
     form.host.value = host; form.port.value = port || "";
-  }
-  if (container) {  // één klik: naam, adres en poort komen uit Docker
-    const first = container.ports[0];
-    form.elements.name.value = container.name.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
-    form.host.value = first.address || ""; form.port.value = first.port;
-    certificates();
   }
 }
 
@@ -412,7 +424,7 @@ function serviceCard(s) {
   const wrong = ["rproxy", "tunnel", "dns"].some((key) => s[key] === "bad" || s[key] === "unknown");
   const details = el("div", "details", link,
     ...(s.websockets ? [el("p", "meta", "Websockets aan")] : []),
-    ...(wrong ? [] : [chips]), ...[actionsFor(s)].filter(Boolean));
+    ...(wrong ? [] : [chips]));
   const toggle = button("", "toggle", () => {
     if (!opened.delete(s.host)) opened.add(s.host);
     show();
@@ -467,6 +479,7 @@ function fill(settings) {
   form.demo.checked = settings.demo;
   form.acme_staging.checked = settings.acme_staging;
   ignored = settings.ignored || [];
+  renderIgnored();
   for (const name of ["cf_token"]) {
     form[name].value = "";
     form[name].placeholder = settings[`${name}_set`] ? "Opgeslagen (leeg laten om te houden)" : "Nog niet ingevuld";

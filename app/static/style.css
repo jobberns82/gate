@@ -85,7 +85,12 @@ input:not([type=checkbox]) { display:block; width:100%; margin-top:4px; padding:
 .steps li.note { color:var(--orange); } .steps li.note::before { content:"! "; font-weight:700; }
 .add { flex:none; padding:8px 13px; font-size:14px; font-weight:600; color:var(--accent); background:none; border:1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius:10px; }
 @media (max-width: 520px) { .filters button { padding-left:9px; padding-right:9px; font-size:13.5px; } .filters { gap:0; } }
-.icons button.icon { display:grid; place-items:center; width:32px; height:32px; padding:0; border-radius:9px; }
+.icons button.icon, .icons .slot { display:grid; place-items:center; width:32px; height:32px; padding:0; border-radius:9px; }
+.icons button.on { color:var(--accent); border-color:color-mix(in srgb, var(--accent) 45%, transparent); }
+.icons button.stopped { color:var(--orange); border-color:color-mix(in srgb, var(--orange) 45%, transparent); }
+.pair { display:grid; grid-template-columns:minmax(0,1fr) 110px; gap:0 10px; }
+details#more { margin-top:12px; } details#more > summary { cursor:pointer; color:var(--soft); font-size:15px; }
+.row .buttons button.primary { padding:5px 11px; font-size:13.5px; border-radius:10px; }
 .icon svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .where.off { border:1px dashed var(--soft); background:none; }
 #revokeForm { margin-bottom:12px; } #revokeForm input { flex:1; min-width:200px; margin:0; }
@@ -106,7 +111,7 @@ label.warning { color:var(--red); }
   .menu { display:none; }
   .theme { position:static; box-shadow:none; }
   .tiles { grid-template-columns:repeat(4, minmax(0,1fr)); gap:16px; margin-bottom:16px; }
-  .service { display:grid; grid-template-columns:250px minmax(0,1fr) 104px; column-gap:16px; align-items:center; }
+  .service { display:grid; grid-template-columns:250px minmax(0,1fr) 176px; column-gap:16px; align-items:center; }
   .service > * { grid-column:1 / -1; }
   .service-head { display:contents; }
   .service .toggle { grid-column:1; grid-row:1; } .service .toggle h4 { flex:0 1 135px; }

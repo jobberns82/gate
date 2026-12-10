@@ -57,8 +57,7 @@
     <div class="card tile"><small>Certificaat</small><b id="certDays">–</b><span id="certText"></span></div>
   </div>
   <div class="halves">
-    <div><h3>Meldingen</h3><div id="attention" class="card list"></div>
-      <h3>Containers</h3><div id="containers" class="card list"></div></div>
+    <div><h3>Meldingen</h3><div id="attention" class="card list"></div></div>
     <div><h3>Tunnel</h3><div id="tunnels" class="card list"></div>
       <h3>Certificaten</h3><div id="certs" class="card list"></div></div>
   </div>
@@ -77,10 +76,10 @@
       <button type="button" data-filter="attention">Meldingen</button>
     </div>
     <input type="search" id="search" placeholder="Zoeken" aria-label="Zoeken">
-    <button type="button" id="addButton" class="add" title="Dienst toevoegen" aria-label="Dienst toevoegen">+ Dienst</button>
+    <button type="button" id="addButton" class="add" title="Dienst toevoegen" aria-label="Dienst toevoegen">+ Dienst toevoegen</button>
   </div>
   <div id="serviceList" class="services"></div>
-  <p class="help">Selecteer een dienst voor details en acties.</p>
+  <p class="help">Klik op een regel voor de status van proxy, tunnel en DNS.</p>
 </section>
 
 <section id="logins" data-page hidden>
@@ -128,6 +127,11 @@
     </ul>
     <p class="help">Certificaten worden aangevraagd met de DNS-controle van Cloudflare. Er hoeft geen poort open te staan.</p>
   </div>
+  <div class="card" id="ignoredCard" hidden>
+    <h4>Containers zonder melding</h4>
+    <p class="help">Voor deze containers meldt Gate niet dat er geen toegang is ingesteld.</p>
+    <div id="ignoredList"></div>
+  </div>
   <div class="card" id="importCard" hidden>
     <h4>Importeren uit NPM</h4>
     <p class="help">Gate heeft de database van je oude Nginx Proxy Manager gevonden. Importeren leest alleen en laat NPM ongemoeid.</p>
@@ -165,12 +169,18 @@
     <p class="help" id="dialogText"></p>
     <div id="addFields">
       <label class="check" id="outsideField"><input type="checkbox" name="outside"> Extern bereikbaar (via Cloudflare)</label>
+      <label id="containerField">Container<select name="container"></select></label>
       <label id="nameField">Naam<span class="suffixed"><input name="name" autocapitalize="none" spellcheck="false" placeholder="files"><span id="suffix"></span></span></label>
-      <label>Poort<input name="port" inputmode="numeric" placeholder="8080"></label>
-      <label>Protocol<select name="scheme"><option value="http">http</option><option value="https">https</option></select></label>
-      <label>IP-adres of hostnaam<input name="host" inputmode="decimal"></label>
-      <label class="check"><input type="checkbox" name="websockets"> Websockets aan</label>
-      <label>Certificaat<select name="certificate"></select></label>
+      <div class="pair">
+        <label>IP-adres of hostnaam<input name="host" inputmode="decimal"></label>
+        <label>Poort<input name="port" inputmode="numeric" placeholder="8080"></label>
+      </div>
+      <details id="more">
+        <summary>Meer opties</summary>
+        <label>Protocol<select name="scheme"><option value="http">http</option><option value="https">https</option></select></label>
+        <label class="check"><input type="checkbox" name="websockets"> Websockets aan</label>
+        <label>Certificaat<select name="certificate"></select></label>
+      </details>
       <p class="help" id="keepHelp">Bij externe publicatie van een bestaande proxy host blijven de instellingen ongewijzigd.</p>
     </div>
     <div id="loginFields">

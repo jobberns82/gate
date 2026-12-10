@@ -1,5 +1,14 @@
 # Wijzigingen
 
+## 1.2.0 (2026-12-10)
+
+- De containerlijst staat niet meer standaard op het overzicht. Bij Dienst toevoegen kies je een container uit een
+  lijst; naam, adres en poort worden dan ingevuld. Een container zonder toegang blijft als melding zichtbaar,
+  met de knoppen Toegang instellen en Niet nodig. Containers waarvoor je de melding uitzette, staan bij Instellingen
+- Per dienst staan alle acties als pictogram in de regel, altijd op dezelfde plek: wereldbol (extern bereikbaar
+  maken, stoppen of hervatten), slot (toegang), potlood (bewerken), hartslag (controleren) en prullenbak
+- In het toevoegscherm staan adres en poort naast elkaar. Protocol, websockets en certificaat staan onder Meer opties
+
 ## 1.1.2 (2026-12-10)
 
 - De term "verweesd" is vervangen. Een dienst met alleen een DNS-record heet nu "Alleen DNS", en de melding zegt
