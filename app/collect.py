@@ -111,7 +111,7 @@ class Collector:
         for container in result["containers"] or []:
             container["ignored"] = container["name"] in cfg["ignored"]
             if not container["covered"] and not container["ignored"] and (cfg["server_ip"] or cfg["demo"]):
-                result["attention"].append({"level": "warn", "title": container["name"],
+                result["attention"].append({"level": "warn", "title": container["name"], "container": container["name"],
                                             "text": "Draait zonder toegang. Er is geen reverse proxy ingesteld."})
         result["import_available"] = (not cfg["demo"]) and importer.available()
         result["stopped"] = 0 if cfg["demo"] else len(self.stops.names())
