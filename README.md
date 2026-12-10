@@ -1,48 +1,64 @@
 # Gate
 
-Wat is extern bereikbaar? Cloudflare-tunnel en Nginx Proxy Manager in gewone taal.
+Reverse proxy, certificaten en Cloudflare in gewone taal. Gate gebruikt Nginx als motor en is alleen via het
+lokale netwerk bereikbaar. Het vervangt Nginx Proxy Manager.
 
 ## Wat zit erin
 
-### Bekijken
+### Een dienst toevoegen in een paar klikken
 
-- Status van de tunnel
-- Per dienst: staat hij goed in NPM, tunnel en DNS?
-- Waarschuwing bij een dienst zonder (of met een open) Cloudflare-toegangscontrole
-- Laatste inlogpogingen bij Cloudflare Access
-- Verloopdatum van de certificaten
-- Eigen wachtwoord, alleen via het lokale netwerk bereikbaar, demomodus
+- Kies een draaiende container uit de lijst. Naam, adres en poort worden uit Docker overgenomen
+- Certificaat: automatisch, een bestaand certificaat of geen (alleen intern)
+- Vinkje voor extern bereikbaar: Gate maakt dan ook het DNS-record en de tunnelroute
+- Een container die draait zonder toegang geeft een melding. Met "Niet nodig" haal je die melding weg
 
-### Beheren (altijd na bevestiging)
+### Reverse proxy (Nginx)
 
-- Interne dienst toevoegen: alleen een proxy host in NPM (de interne DNS regel je zelf)
-- Certificaat zelf kiezen uit NPM, automatisch, of geen (alleen intern)
-- Externe dienst: proxy host, DNS-record en tunnelroute in één keer
-- Externe toegang per dienst stoppen en hervatten (alleen de tunnelroute)
-- Dienst verwijderen (typ de naam ter bevestiging)
-- Sessies intrekken bij Cloudflare Access
-- Eén regel per dienst; tik erop voor de details
-- Dienst bewerken in NPM (alleen de gewijzigde velden)
-- Bestaande lijst uit Cloudflare kiezen bij nieuwe toegangscontrole
-- Controleknop per dienst: app, NPM, tunnel, DNS en toegang (verandert niets)
-- Pushmeldingen (web push, via https): geweigerde inlog, tunnel niet verbonden, dienst extern zonder
-  beveiliging, certificaat verloopt, en optioneel geslaagde inlog
-- Logboek (`logboek.json`, de laatste 300 wijzigingen)
-- Noodstop: verwijdert alle tunnelroutes van je domein en herstelt ze later (`noodstop.json`).
-  Andere domeinen in de tunnel en DNS-records die niet via de tunnel lopen blijven staan.
-- Toegang per dienst: maken, e-mailadressen en sessieduur aanpassen, verwijderen (typ de naam)
-- Gate past alleen toegangscontrole aan met één regel op e-mailadres. Andere pas je in Cloudflare aan.
+- Proxy hosts met http of https naar de app, websockets, en eigen certificaat per naam
+- Elke wijziging wordt eerst met `nginx -t` gecontroleerd. Keurt Nginx de config af, dan blijft de vorige config actief
+- Ongeldige namen, adressen en poorten worden geweigerd voordat ze in de config komen
+- Onbekende namen krijgen geen antwoord
 
-Zonder volledige toegangscontrole zet Gate niets open, tenzij je dat apart aanvinkt.
-Mislukt een stap bij toevoegen of hervatten, dan draait Gate de eerdere stappen terug.
-Bestaande proxy hosts en andere DNS-records worden niet overschreven.
+### Certificaten
+
+- Let's Encrypt met de DNS-controle van Cloudflare (certbot). Er hoeft geen poort open te staan
+- Automatisch vernieuwen, één keer per dag gecontroleerd
+- Optie voor testcertificaten (Let's Encrypt staging), handig tijdens het testen
+
+### Cloudflare
+
+- Tunnel, DNS en Cloudflare Access (inlogschermen) bekijken en beheren, altijd na bevestiging
+- Waarschuwing bij een dienst zonder (of met een open) toegangscontrole
+- Externe toegang per dienst stoppen en hervatten, noodstop voor alles
+- Controleknop per dienst, logboek van alle wijzigingen, pushmeldingen
+- Zonder volledige toegangscontrole zet Gate niets open, tenzij je dat apart aanvinkt.
+  Mislukt een stap, dan draait Gate de eerdere stappen terug. Bestaande proxy hosts en DNS-records worden niet overschreven
+
+### Importeren uit NPM
+
+Koppel de datamap van NPM alleen-lezen aan Gate (zie de compose). Daarna staat bij Instellingen een knop
+om de proxy hosts over te nemen. Namen buiten je domein en namen die al bestaan worden overgeslagen.
+Certificaten worden opnieuw aangevraagd.
 
 ## Installeren op ZimaOS
 
-1. Wacht tot de GitHub Action "Docker image" groen is.
-2. Zet bij GitHub het pakket `gate` op *Public* (Package settings).
-3. ZimaOS: App Store, Custom Install, Import, en plak `docker-compose.yml`.
-4. Open `http://<ip-van-je-server>:8197` en kies een wachtwoord.
+1. Wacht tot de GitHub Action "Docker image" groen is en zet bij GitHub het pakket `gate` op *Public*.
+2. ZimaOS: App Store, Custom Install, Import, en plak `docker-compose.yml`.
+3. Open `http://<ip-van-je-server>:8197` en kies een wachtwoord.
+4. Vul bij Instellingen je domein, het Cloudflare-token, het IP-adres van je server en een e-mailadres voor certificaten in.
+
+### Eerst testen naast je oude reverse proxy
+
+De compose staat standaard op de poorten 8081 en 8444, zodat hij niets raakt van wat nu draait. De waarden
+GATE_HTTP_PORT en GATE_HTTPS_PORT moeten gelijk zijn aan die poorten. Een testdienst bereik je met
+`curl --resolve naam.voorbeeld.nl:8444:<ip> https://naam.voorbeeld.nl:8444/`.
+
+### Overstappen
+
+1. Importeer je hosts en controleer ze.
+2. Zet je oude reverse proxy stil.
+3. Zet in de compose de poorten op `80:80` en `443:443`, haal GATE_HTTP_PORT en GATE_HTTPS_PORT weg en start Gate opnieuw.
+4. Gaat er iets mis: zet Gate stil en start de oude reverse proxy weer. Er is niets van de oude opzet gewijzigd.
 
 ## Cloudflare API-token
 
@@ -55,19 +71,18 @@ Bestaande proxy hosts en andere DNS-records worden niet overschreven.
 | Zone    | Zone                      | Read   |
 | Zone    | DNS                       | Edit   |
 
-Beperk het token tot je eigen account en domein. Wil je alleen kijken, zet dan alles op Read.
-
-## NPM-account
-
-Maak een eigen gebruiker voor Gate: geen beheerder, zichtbaarheid *All Items*,
-*Proxy Hosts* op *Manage*, *Certificates* op *View Only*, zonder tweestapsverificatie.
-Wil je alleen kijken, zet *Proxy Hosts* dan op *View Only*.
+Beperk het token tot je eigen account en domein. Het recht Zone DNS Edit is ook nodig voor de certificaten.
 
 ## Goed om te weten
 
 - Zet Gate **niet** in de tunnel. Verzoeken via Cloudflare worden geweigerd.
-- Token en NPM-wachtwoord staan in `/DATA/AppData/gate/config.json`, alleen leesbaar voor de container, niet versleuteld.
+- Gate leest Docker via `/var/run/docker.sock` en gebruikt alleen de lijst met containers. Een koppeling met
+  de Docker-socket geeft in principe veel macht, ook als je hem als alleen-lezen koppelt. Laat daarom alleen Gate zelf
+  er bij, en houd Gate lokaal.
+- Token en wachtwoord staan in `/DATA/AppData/gate`, alleen leesbaar voor de container, niet versleuteld.
+  Certificaten staan in `/DATA/AppData/gate/letsencrypt`. Maak een back-up van deze map.
 - Wachtwoord kwijt: verwijder `/DATA/AppData/gate/auth.json` en herstart de container.
+- Draait Nginx niet, meestal omdat poort 80 of 443 bezet is, dan meldt Gate dat bovenaan het overzicht.
 
 ## Testen
 

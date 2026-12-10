@@ -1,7 +1,9 @@
-"""Legt NPM, tunnel, DNS en Access naast elkaar en vertaalt dat naar gewone taal."""
+"""Legt reverse proxy, tunnel, DNS en Access naast elkaar en vertaalt dat naar gewone taal."""
 from datetime import datetime, timezone
 from fnmatch import fnmatchcase
 from urllib.parse import urlsplit
+
+from . import ports
 
 CERT_WARN_DAYS = 21
 TUNNEL_STATES = {"healthy": ("ok", "Verbonden"), "degraded": ("warn", "Instabiel"),
@@ -123,7 +125,7 @@ def login_info(name, apps):
     return info
 
 
-def build(domain, tunnels, dns, apps, hosts, npm_address, paused=()):
+def build(domain, tunnels, dns, apps, hosts, proxy_address, paused=()):
     """Elk onderdeel mag None zijn als het niet uitgelezen kon worden."""
     routes, tunnel_cards = {}, []
     for tunnel in tunnels or []:
@@ -168,25 +170,25 @@ def build(domain, tunnels, dns, apps, hosts, npm_address, paused=()):
             port = target.port or {"https": 443, "http": 80}.get(target.scheme)
         except ValueError:
             port = None
-        via_npm = bool(npm_address) and target.hostname == npm_address and port in (80, 443)
+        via_proxy = bool(proxy_address) and target.hostname == proxy_address and port in ports.KNOWN
         off = name in off_names and not outside and routes_known  # door Gate uitgezet
 
         if proxy is not None:
             enabled = bool(proxy.get("enabled"))
             online = (proxy.get("meta") or {}).get("nginx_online")
-            npm = "ok" if enabled and online is not False else "bad"
-            if outside and via_npm and not enabled:
-                problems.append(("bad", "Uitgeschakeld in NPM en daardoor niet extern bereikbaar."))
+            proxy_state = "ok" if enabled and online is not False else "bad"
+            if outside and via_proxy and not enabled:
+                problems.append(("bad", "Uitgeschakeld in Gate en daardoor niet extern bereikbaar."))
             elif enabled and online is False:
-                problems.append(("bad", "NPM meldt een fout in deze host."))
+                problems.append(("bad", "Gate meldt een fout in deze host."))
         elif hosts is None:
-            npm = "unknown"
-        elif outside and not via_npm:
-            npm = "skip"
+            proxy_state = "unknown"
+        elif outside and not via_proxy:
+            proxy_state = "skip"
         else:
-            npm = "bad" if outside else "none"
+            proxy_state = "bad" if outside else "none"
             if outside:
-                problems.append(("bad", "De tunnel stuurt dit naar NPM, maar daar bestaat geen proxy host."))
+                problems.append(("bad", "De tunnel stuurt dit naar Gate, maar daar bestaat geen reverse proxy."))
 
         if dns is None or (outside and tunnels is None):
             dns_state = "unknown"
@@ -222,7 +224,7 @@ def build(domain, tunnels, dns, apps, hosts, npm_address, paused=()):
         where = "outside" if outside else "off" if off else "home" if routes_known and proxy is not None else \
             "orphan" if routes_known else "unknown"
         forward = f"{proxy.get('forward_host')}:{proxy.get('forward_port')}" if proxy else \
-            (service if outside and not via_npm else "")
+            (service if outside and not via_proxy else "")
         login = None if apps is None or "*" in name else login_info(name, apps)
         own = proxies.get(name)
         editable = None if own is None else {
@@ -231,7 +233,7 @@ def build(domain, tunnels, dns, apps, hosts, npm_address, paused=()):
             "certificate": own.get("certificate_id") or 0,
             "others": sorted(d for d in own.get("domain_names") or [] if d.lower() != name)}
         services.append({"proxy": editable, "login": login, "host": name, "label": name[:-len(domain) - 1] or name, "where": where,
-                         "npm": npm, "exact": name in routes, "tunnel": tunnel_state, "dns": dns_state, "lock": lock, "forward": forward,
+                         "rproxy": proxy_state, "exact": name in routes, "tunnel": tunnel_state, "dns": dns_state, "lock": lock, "forward": forward,
                          "websockets": bool(proxy.get("allow_websocket_upgrade")) if proxy else None,
                          "problems": [{"level": level, "text": text} for level, text in problems]})
     return tunnel_cards, services

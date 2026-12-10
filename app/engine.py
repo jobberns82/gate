@@ -1,0 +1,226 @@
+"""De eigen reverse proxy van Gate: proxy hosts bewaren, Nginx-config schrijven en Nginx herladen.
+
+Elke wijziging wordt eerst met `nginx -t` gecontroleerd. Keurt Nginx de config af, dan zet Gate
+de vorige werkende config terug en blijft alles draaien zoals het was.
+"""
+import json, logging, os, re, shutil, subprocess, threading
+
+from .auth import write_private
+from .certs import Certs
+from .clients import ApiError
+
+log = logging.getLogger("gate")
+NAME = re.compile(r"(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}")
+TARGET = re.compile(r"[A-Za-z0-9._-]{1,253}")
+FIELDS = ("forward_host", "forward_port", "forward_scheme", "certificate_id", "ssl_forced", "http2_support",
+          "allow_websocket_upgrade", "enabled")
+
+MAIN = """worker_processes auto;
+pid {run}/nginx.pid;
+error_log /dev/stderr warn;
+events {{ worker_connections 1024; }}
+http {{
+    access_log off;
+    include /etc/nginx/mime.types;
+    server_tokens off;
+    client_max_body_size 0;
+    proxy_http_version 1.1;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+    map $http_upgrade $connection_upgrade {{ default upgrade; '' close; }}
+    server {{ listen 80 default_server; return 444; }}
+    include {root}/hosts/*.conf;
+}}
+"""
+
+HOST = """server {{
+    listen 80;
+    server_name {name};
+{plain}}}
+"""
+SECURE = """server {{
+    listen 443 ssl{http2_listen};
+{http2_line}    server_name {name};
+    ssl_certificate {cert}/fullchain.pem;
+    ssl_certificate_key {cert}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+{upstream}}}
+"""
+UPSTREAM = """    location / {{
+        proxy_pass {scheme}://{host}:{port};
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+{websocket}{verify}    }}
+"""
+REDIRECT = "    return 301 https://$host$request_uri;\n"
+
+
+def check_host(host):
+    """Controleert en normaliseert één proxy host. Niets uit de invoer komt ongecontroleerd in de config."""
+    names = [str(n).lower() for n in host.get("domain_names") or []]
+    if not names or not all(NAME.fullmatch(n) for n in names):
+        raise ValueError("Vul een geldige naam in, bijvoorbeeld app.voorbeeld.nl.")
+    target = str(host.get("forward_host") or "")
+    if not TARGET.fullmatch(target):
+        raise ValueError("Vul bij het IP-adres alleen een adres of hostnaam in.")
+    port = host.get("forward_port")
+    if isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536:
+        raise ValueError("Vul de poort van de app in, bijvoorbeeld 8080.")
+    scheme = host.get("forward_scheme") or "http"
+    if scheme not in ("http", "https"):
+        raise ValueError("Kies http of https.")
+    return {"domain_names": names, "forward_host": target, "forward_port": port, "forward_scheme": scheme,
+            "certificate_id": int(host.get("certificate_id") or 0),
+            "ssl_forced": bool(host.get("ssl_forced")), "http2_support": bool(host.get("http2_support")),
+            "allow_websocket_upgrade": bool(host.get("allow_websocket_upgrade")),
+            "enabled": host.get("enabled") is not False}
+
+
+class Engine:
+    def __init__(self, data_dir, run=None):
+        self.root = os.path.join(data_dir, "nginx")
+        self.path = os.path.join(data_dir, "hosts.json")
+        self.lock = threading.RLock()
+        self.certs = Certs(data_dir)
+        self.run = run or self._run
+        self.process = None
+        self.hosts = []
+        if os.path.exists(self.path):
+            with open(self.path, encoding="utf-8") as f:
+                self.hosts = json.load(f)["hosts"]
+
+    # --- lezen ---
+    def read(self):
+        """Geeft (proxy hosts, certificaten), in dezelfde vorm als Gate altijd gebruikte."""
+        with self.lock:
+            return [dict(h, meta={"nginx_online": True}) for h in self.hosts], self.certs.listing()
+
+    # --- wijzigen ---
+    def create_host(self, host):
+        with self.lock:
+            new = check_host(host)
+            taken = {n for h in self.hosts for n in h["domain_names"]}
+            if taken & set(new["domain_names"]):
+                raise ApiError("Deze naam bestaat al.")
+            new["id"] = max([h["id"] for h in self.hosts] + [0]) + 1
+            self._apply([*self.hosts, new])
+            return new["id"]
+
+    def update_host(self, number, fields):
+        with self.lock:
+            found = next((h for h in self.hosts if h["id"] == int(number)), None)
+            if found is None:
+                raise ApiError("Deze proxy host bestaat niet meer.")
+            changes = {k: v for k, v in fields.items() if k in FIELDS}
+            new = {**check_host({**found, **changes}), "id": found["id"]}
+            self._apply([new if h is found else h for h in self.hosts])
+
+    def delete_host(self, number):
+        with self.lock:
+            self._apply([h for h in self.hosts if h["id"] != int(number)])
+
+    # --- Nginx ---
+    def config(self, hosts):
+        """Geeft {bestandsnaam: inhoud}. Een host zonder bestaand certificaat blijft zonder https werken."""
+        files = {}
+        for host in hosts:
+            if not host["enabled"]:
+                continue
+            name = " ".join(host["domain_names"])
+            cert = self.certs.path(host["certificate_id"]) if host["certificate_id"] else None
+            upstream = UPSTREAM.format(
+                scheme=host["forward_scheme"], host=host["forward_host"], port=host["forward_port"],
+                websocket=("        proxy_set_header Upgrade $http_upgrade;\n"
+                           "        proxy_set_header Connection $connection_upgrade;\n"
+                           if host["allow_websocket_upgrade"] else ""),
+                verify=("        proxy_ssl_server_name on;\n        proxy_ssl_verify off;\n"
+                        if host["forward_scheme"] == "https" else ""))
+            secure = bool(cert)
+            text = HOST.format(name=name, plain=REDIRECT if secure and host["ssl_forced"] else upstream)
+            if secure:
+                modern = self.modern()
+                text += SECURE.format(name=name, cert=cert, upstream=upstream,
+                                      http2_listen="" if modern or not host["http2_support"] else " http2",
+                                      http2_line="    http2 on;\n" if modern and host["http2_support"] else "")
+            files[f"{host['id']}.conf"] = text
+        return files
+
+    def modern(self):
+        """Nginx 1.25.1 en nieuwer kent `http2 on;`. Oudere versies krijgen de oude schrijfwijze."""
+        if getattr(self, "_modern", None) is None:
+            self._modern = True
+            if shutil.which("nginx"):
+                found = subprocess.run(["nginx", "-v"], capture_output=True, text=True).stderr
+                match = re.search(r"nginx/(\d+)\.(\d+)\.(\d+)", found)
+                if match:
+                    self._modern = tuple(int(x) for x in match.groups()) >= (1, 25, 1)
+        return self._modern
+
+    def _write(self, hosts):
+        folder = os.path.join(self.root, "hosts")
+        os.makedirs(folder, exist_ok=True)
+        for old in os.listdir(folder):
+            os.remove(os.path.join(folder, old))
+        for name, text in self.config(hosts).items():
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                f.write(text)
+
+    def _main(self):
+        os.makedirs(os.path.join(self.root, "run"), exist_ok=True)
+        path = os.path.join(self.root, "nginx.conf")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(MAIN.format(root=self.root, run=os.path.join(self.root, "run")))
+        return path
+
+    def _run(self, *args):
+        """Voert nginx uit. Zonder nginx (bijvoorbeeld bij testen) wordt de controle overgeslagen."""
+        if shutil.which("nginx") is None:
+            return True, ""
+        done = subprocess.run(["nginx", "-c", self._main(), *args], capture_output=True, text=True, timeout=30)
+        return done.returncode == 0, (done.stderr or done.stdout).strip()
+
+    def _apply(self, hosts):
+        """Schrijft, controleert en herlaadt. Bij een fout is er niets veranderd."""
+        old = self.hosts
+        self._write(hosts)
+        ok, why = self.run("-t")
+        if not ok:
+            self._write(old)
+            log.warning("Nginx weigerde de config: %s", why)
+            raise ApiError("Nginx weigert deze instelling. Er is niets gewijzigd.")
+        self.hosts = hosts
+        write_private(self.path, {"hosts": hosts})
+        self.reload()
+
+    def healthy(self):
+        """False als Nginx hoort te draaien maar gestopt is, meestal omdat poort 80 of 443 al bezet is."""
+        return self.process is None or self.process.poll() is None
+
+    def reload(self):
+        if self.process is None:  # Nginx is (nog) niet gestart, bijvoorbeeld bij testen
+            return
+        if not self.healthy():
+            raise ApiError("Nginx draait niet. Controleer of de poorten 80 en 443 vrij zijn en herstart de container.")
+        ok, why = self.run("-s", "reload")
+        if not ok:
+            log.warning("Nginx herladen mislukt: %s", why)
+            raise ApiError("Nginx kon niet herladen. Kijk in de logboeken van de container.")
+
+    def start(self):
+        """Start Nginx bij het opstarten van de container."""
+        with self.lock:
+            self._write(self.hosts)
+            ok, why = self.run("-t")
+            if not ok:  # liever zonder diensten starten dan helemaal niet
+                log.error("Nginx weigert de opgeslagen config: %s", why)
+                self._write([])
+            if shutil.which("nginx") is None:
+                log.warning("Nginx is niet geïnstalleerd; Gate draait zonder reverse proxy.")
+                return
+            self.process = subprocess.Popen(["nginx", "-c", self._main(), "-g", "daemon off;"])
+
+    def issue(self, name, config):
+        """Vraagt een certificaat aan voor één naam. Geeft het nummer van het certificaat."""
+        return self.certs.issue(name, config)

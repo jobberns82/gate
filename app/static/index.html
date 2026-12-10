@@ -57,7 +57,8 @@
     <div class="card tile"><small>Certificaat</small><b id="certDays">–</b><span id="certText"></span></div>
   </div>
   <div class="halves">
-    <div><h3>Meldingen</h3><div id="attention" class="card list"></div></div>
+    <div><h3>Meldingen</h3><div id="attention" class="card list"></div>
+      <h3>Containers</h3><div id="containers" class="card list"></div></div>
     <div><h3>Tunnel</h3><div id="tunnels" class="card list"></div>
       <h3>Certificaten</h3><div id="certs" class="card list"></div></div>
   </div>
@@ -105,10 +106,11 @@
   <p class="help">Wijzigingen worden alleen na bevestiging doorgevoerd.</p>
   <label>Domein<input name="domain" placeholder="voorbeeld.nl" autocapitalize="none"></label>
   <label>Cloudflare API-token<input name="cf_token" type="password" autocomplete="new-password"></label>
-  <label>Adres van NPM<input name="npm_url" placeholder="http://192.168.1.10:81" autocapitalize="none"></label>
-  <p class="help">Gebruik hetzelfde IP-adres als in je tunnelroutes.</p>
-  <label>E-mailadres van het NPM-account<input name="npm_email" type="email" autocomplete="off"></label>
-  <label>Wachtwoord van het NPM-account<input name="npm_password" type="password" autocomplete="new-password"></label>
+  <label>IP-adres van deze server<input name="server_ip" placeholder="192.168.1.10" inputmode="decimal" autocapitalize="none"></label>
+  <p class="help">Het adres waarop Gate bereikbaar is. Gebruik hetzelfde adres in je tunnelroutes en je thuis-DNS.</p>
+  <label>E-mailadres voor certificaten<input name="cert_email" type="email" autocomplete="off"></label>
+  <p class="help">Let's Encrypt gebruikt dit adres voor waarschuwingen over certificaten.</p>
+  <label class="check"><input type="checkbox" name="acme_staging"> Testcertificaten gebruiken (Let's Encrypt staging)</label>
   <label class="check"><input type="checkbox" name="demo"> Demomodus (voorbeeldgegevens)</label>
   <div class="buttons"><button type="submit" class="primary">Opslaan en testen</button></div>
   <p id="saved" role="status"></p>
@@ -124,8 +126,12 @@
       <li>Zone · Zone · Read</li>
       <li>Zone · DNS · <b>Edit</b></li>
     </ul>
-    <h4>Rechten van het NPM-account</h4>
-    <ul class="rights"><li>Proxy Hosts · <b>Manage</b></li><li>Certificates · View Only</li></ul>
+    <p class="help">Certificaten worden aangevraagd met de DNS-controle van Cloudflare. Er hoeft geen poort open te staan.</p>
+  </div>
+  <div class="card" id="importCard" hidden>
+    <h4>Importeren uit NPM</h4>
+    <p class="help">Gate heeft de database van je oude Nginx Proxy Manager gevonden. Importeren leest alleen en laat NPM ongemoeid.</p>
+    <div class="buttons"><button type="button" id="importButton" class="secondary">Proxy hosts importeren</button></div>
   </div>
   <div class="card">
     <h4>Pushmeldingen</h4>
@@ -165,7 +171,7 @@
       <label>IP-adres of hostnaam<input name="host" inputmode="decimal"></label>
       <label class="check"><input type="checkbox" name="websockets"> Websockets aan</label>
       <label>Certificaat<select name="certificate"></select></label>
-      <p class="help" id="keepHelp">Bij externe publicatie van een bestaande proxy host blijven de instellingen in NPM ongewijzigd.</p>
+      <p class="help" id="keepHelp">Bij externe publicatie van een bestaande proxy host blijven de instellingen ongewijzigd.</p>
     </div>
     <div id="loginFields">
       <label class="check" id="ownField"><input type="checkbox" name="own"> Aparte toegangscontrole voor deze dienst</label>
@@ -175,7 +181,7 @@
       <label>Sessieduur<select name="duration"></select></label>
     </div>
     <label class="check warning" id="sharedField"><input type="checkbox" name="shared_ok"> <span id="sharedText"></span></label>
-    <label class="check" id="npmField"><input type="checkbox" name="delete_npm" checked> Ook de proxy host in NPM verwijderen</label>
+    <label class="check" id="proxyField"><input type="checkbox" name="delete_proxy" checked> Ook de proxy host verwijderen</label>
     <label id="confirmField">Typ ter bevestiging <b id="confirmName"></b><input name="confirm" autocapitalize="none" spellcheck="false"></label>
     <label class="check warning" id="openField"><input type="checkbox" name="allow_open"> Doorgaan zonder volledige toegangscontrole</label>
     <div class="buttons"><button type="button" class="danger" id="dialogRemove">Toegangscontrole verwijderen</button></div>

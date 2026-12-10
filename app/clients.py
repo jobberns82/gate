@@ -1,4 +1,4 @@
-"""Praat met Cloudflare en Nginx Proxy Manager.
+"""Praat met Cloudflare.
 
 Wijzigen gebeurt alleen via de functies die actions.py aanroept.
 """
@@ -24,7 +24,7 @@ _opener = urllib.request.build_opener(_NoRedirect)
 
 
 def _reason(error):
-    """De uitleg die Cloudflare of NPM bij een fout meestuurt, ingekort."""
+    """De uitleg die Cloudflare bij een fout meestuurt, ingekort."""
     try:
         body = json.loads(error.read(20_000))
         found = (body.get("errors") or [None])[0] or body.get("error") or {}
@@ -131,48 +131,3 @@ class Cloudflare:
     def logins(self, account):
         return self.get(f"/accounts/{account}/access/logs/access_requests",
                         "Account: Access: Audit Logs: Read", limit=50, direction="desc").get("result") or []
-
-
-class Npm:
-    def __init__(self, url, email, password):
-        self.url, self.email, self.password, self.headers = url, email, password, None
-
-    def login(self):
-        try:
-            answer = _request(f"{self.url}/api/tokens", body={"identity": self.email, "secret": self.password})
-        except ApiError as e:
-            if e.status in (400, 401, 403):
-                raise ApiError("NPM weigert de inlog. Controleer e-mailadres en wachtwoord.", e.status) from None
-            raise ApiError(f"NPM {e}", e.status) from None
-        if isinstance(answer, dict) and answer.get("requires_2fa"):
-            raise ApiError("Dit NPM-account heeft tweestapsverificatie. Maak voor Gate een eigen account zonder.")
-        if not isinstance(answer, dict) or not answer.get("token"):
-            raise ApiError("NPM gaf geen sleutel terug.")
-        self.headers = {"Authorization": f"Bearer {answer['token']}"}
-
-    def call(self, method, path, denied, body=None):
-        if self.headers is None:
-            self.login()
-        try:
-            return _request(f"{self.url}/api/nginx{path}", self.headers, body, method)
-        except ApiError as e:
-            if e.status == 403:
-                raise ApiError(denied, 403) from None
-            raise ApiError(f"NPM {e}", e.status) from None
-
-    def read(self):
-        """Geeft (proxy hosts, certificaten)."""
-        denied = "Het NPM-account mag proxy hosts of certificaten niet bekijken."
-        return self.call("GET", "/proxy-hosts", denied), self.call("GET", "/certificates", denied)
-
-    def create_host(self, host):
-        return self.call("POST", "/proxy-hosts", "Het NPM-account mag niets aanmaken. Zet Proxy Hosts op Manage.",
-                         host)["id"]
-
-    def update_host(self, number, fields):
-        self.call("PUT", f"/proxy-hosts/{int(number)}",
-                  "Het NPM-account mag niets wijzigen. Zet Proxy Hosts op Manage.", fields)
-
-    def delete_host(self, number):
-        self.call("DELETE", f"/proxy-hosts/{int(number)}",
-                  "Het NPM-account mag niets verwijderen. Zet Proxy Hosts op Manage.")

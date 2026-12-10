@@ -1,18 +1,17 @@
 """Haalt alles op. Lukt één onderdeel niet, dan blijft de rest zichtbaar."""
 import logging, threading, time
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urlsplit
 
-from . import demo, overview
-from .clients import ApiError, Cloudflare, Npm
+from . import demo, docker, importer, overview
+from .clients import ApiError, Cloudflare
 
 log = logging.getLogger("gate")
 CACHE_SECONDS, FRESH_SECONDS = 60, 5
 
 
 class Collector:
-    def __init__(self, config, paused, stops):
-        self.config, self.paused, self.stops = config, paused, stops
+    def __init__(self, config, paused, stops, engine):
+        self.config, self.paused, self.stops, self.engine = config, paused, stops, engine
         self.lock, self.busy = threading.Lock(), threading.Lock()
         self.cache, self.generation = None, 0
 
@@ -66,17 +65,17 @@ class Collector:
         else:
             data = dict.fromkeys(("tunnels", "dns", "apps", "hosts", "certs", "logins", "policies"))
             data["domain"] = cfg["domain"]
-            data["npm_address"] = urlsplit(cfg["npm_url"]).hostname if cfg["npm_url"] else None
+            data["proxy_address"] = cfg["server_ip"] or None
             if not cfg["domain"]:
                 missing.append("domein")
             if not cfg["cf_token"]:
                 missing.append("Cloudflare-token")
-            if not all(cfg[k] for k in ("npm_url", "npm_email", "npm_password")):
-                missing.append("NPM-inlog")
+            if not cfg["server_ip"]:
+                missing.append("IP-adres van de server")
             # Alles tegelijk ophalen: de langzaamste bepaalt de wachttijd, niet de optelsom.
             with ThreadPoolExecutor(max_workers=8) as pool:
-                npm = None if "NPM-inlog" in missing else pool.submit(
-                    attempt, lambda: Npm(cfg["npm_url"], cfg["npm_email"], cfg["npm_password"]).read())
+                local = pool.submit(attempt, self.engine.read)
+                raw = pool.submit(docker.read)
                 if cfg["domain"] and cfg["cf_token"]:
                     cf = Cloudflare(cfg["cf_token"])
                     ids = attempt(lambda: cf.zone(cfg["domain"]))
@@ -87,12 +86,15 @@ class Collector:
                                  "policies": lambda: cf.access_policies(account)}
                         waiting = {key: pool.submit(attempt, read) for key, read in reads.items()}
                         data.update({key: job.result() for key, job in waiting.items()})
-                if npm and npm.result():
-                    data["hosts"], data["certs"] = npm.result()
+                if not getattr(self.engine, "healthy", lambda: True)():
+                    errors.append("Nginx draait niet. Controleer of de poorten 80 en 443 vrij zijn en herstart de container.")
+                if local.result():
+                    data["hosts"], data["certs"] = local.result()
+                data["containers"] = None if raw.result() is None else docker.containers(raw.result(), cfg["server_ip"] or None)
 
         def process():
             tunnels, services = overview.build(data["domain"], data["tunnels"], data["dns"], data["apps"],
-                                               data["hosts"], data["npm_address"],
+                                               data["hosts"], data["proxy_address"],
                                                () if cfg["demo"] else self.paused.names() | self.stops.names()) \
                 if data["domain"] else ([], [])
             certs = overview.certificates(data["certs"], data["hosts"], data["domain"])
@@ -104,7 +106,15 @@ class Collector:
                                       "attention": []}
         complete = not missing and not errors
         result["policies"] = overview.policy_choices(data["policies"])
+        result["containers"] = docker.coverage(data.get("containers"), data["hosts"]) \
+            if data.get("containers") is not None else None
+        for container in result["containers"] or []:
+            container["ignored"] = container["name"] in cfg["ignored"]
+            if not container["covered"] and not container["ignored"] and (cfg["server_ip"] or cfg["demo"]):
+                result["attention"].append({"level": "warn", "title": container["name"],
+                                            "text": "Draait zonder toegang. Er is geen reverse proxy ingesteld."})
+        result["import_available"] = (not cfg["demo"]) and importer.available()
         result["stopped"] = 0 if cfg["demo"] else len(self.stops.names())
-        return {**result, "domain": data["domain"], "npm_address": data["npm_address"], "demo": cfg["demo"], "missing": missing, "errors": sorted(set(errors)), "complete": complete,
+        return {**result, "domain": data["domain"], "proxy_address": data["proxy_address"], "demo": cfg["demo"], "missing": missing, "errors": sorted(set(errors)), "complete": complete,
                 "known": {k: data[k] is not None for k in ("tunnels", "dns", "apps", "hosts", "certs", "logins")},
                 "time": time.time()}
