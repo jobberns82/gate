@@ -204,9 +204,9 @@ def build(domain, tunnels, dns, apps, hosts, proxy_address, paused=()):
             dns_state = "none"
         elif routes_known and name in orphans:
             dns_state = "bad"
-            problems.append(("warn", "Verweesd DNS-record: wijst naar een tunnel zonder route."
+            problems.append(("warn", "DNS-record zonder tunnelroute: het wijst naar de tunnel, maar er is geen route voor deze naam."
                              if any(r.get("content", "").lower() in tunnel_targets for r in records[name])
-                             else "Verweesd DNS-record: wijst naar een niet-bestaande tunnel."))
+                             else "DNS-record naar een tunnel die niet meer bestaat."))
         else:
             dns_state = "unknown" if not routes_known and name in orphans else "none"
 

@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 1.1.2 (2026-12-10)
+
+- De term "verweesd" is vervangen. Een dienst met alleen een DNS-record heet nu "Alleen DNS", en de melding zegt
+  wat er aan de hand is: het DNS-record wijst naar de tunnel, maar er is geen tunnelroute voor die naam
+
 ## 1.1.1 (2026-12-10)
 
 - Het overzicht bleef leeg zolang Gate een wildcardcertificaat aanvroeg (ongeveer een minuut). Gate houdt de
