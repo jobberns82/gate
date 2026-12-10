@@ -4,7 +4,10 @@ from urllib.parse import urlsplit
 
 import sqlite3
 
-from app import check, clients, demo, docker, engine as engine_module, importer, overview
+from unittest import mock
+
+from app import check, clients, demo, docker, engine as engine_module, importer, overview, ports
+from app import certs as certs_module
 from app.certs import number as certs_number
 from app.clients import ApiError
 from app.config import Config
@@ -334,6 +337,71 @@ class ImporterTest(unittest.TestCase):
             db.close()
 
 
+class CertsTest(unittest.TestCase):
+    CONFIG = {"cf_token": "t" * 40, "cert_email": "a@b.nl", "acme_staging": False}
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.certs = certs_module.Certs(self.folder.name)
+        self.calls = []
+        self.certs._certbot = lambda *args, **kw: self.calls.append(args)
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def lineage(self, name, test):
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.x509.oid import NameOID
+        from datetime import datetime, timedelta, timezone
+        key = ec.generate_private_key(ec.SECP256R1())
+        issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "(STAGING) Proef" if test else "Proef CA")])
+        now = datetime.now(timezone.utc)
+        cert = (x509.CertificateBuilder().subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)]))
+                .issuer_name(issuer).public_key(key.public_key()).serial_number(1)
+                .not_valid_before(now).not_valid_after(now + timedelta(days=60))
+                .add_extension(x509.SubjectAlternativeName([x509.DNSName(name)]), False).sign(key, hashes.SHA256()))
+        folder = os.path.join(self.certs.live, name)
+        os.makedirs(folder)
+        with open(os.path.join(folder, "cert.pem"), "wb") as f:
+            f.write(cert.public_bytes(serialization.Encoding.PEM))
+
+    def test_listing_marks_test_certificates(self):
+        self.lineage("a.voorbeeld.nl", True)
+        self.lineage("b.voorbeeld.nl", False)
+        found = {c["domain_names"][0]: c for c in self.certs.listing()}
+        self.assertTrue(found["a.voorbeeld.nl"]["test"])
+        self.assertTrue(found["a.voorbeeld.nl"]["nice_name"].endswith("(test)"))
+        self.assertFalse(found["b.voorbeeld.nl"]["test"])
+        self.assertEqual(found["a.voorbeeld.nl"]["id"], certs_number("a.voorbeeld.nl"))
+
+    def test_a_test_certificate_is_replaced_once_testing_is_over(self):
+        self.lineage("a.voorbeeld.nl", True)
+        testing = {**self.CONFIG, "acme_staging": True}
+        self.assertEqual(self.certs.issue("a.voorbeeld.nl", testing), certs_number("a.voorbeeld.nl"))
+        self.assertEqual(self.calls, [])  # tijdens het testen blijft het bestaande certificaat
+        self.assertEqual(self.certs.replace_test(testing), [])
+        self.assertEqual(self.certs.issue("a.voorbeeld.nl", self.CONFIG), certs_number("a.voorbeeld.nl"))
+        self.assertIn("--force-renewal", self.calls[0])
+        self.assertNotIn("--staging", self.calls[0])
+
+    def test_replace_all_test_certificates_but_keep_real_ones(self):
+        self.lineage("a.voorbeeld.nl", True)
+        self.lineage("b.voorbeeld.nl", False)
+        self.assertEqual(self.certs.replace_test(self.CONFIG), ["a.voorbeeld.nl"])
+        self.assertEqual(len(self.calls), 1)
+        self.assertIn("a.voorbeeld.nl", self.calls[0])
+
+    def test_failed_replacement_keeps_the_test_certificate(self):
+        self.lineage("a.voorbeeld.nl", True)
+        def broken(*args, **kw):
+            raise ApiError("nee")
+        self.certs._certbot = broken
+        self.assertEqual(self.certs.replace_test(self.CONFIG), [])
+        self.assertTrue(self.certs.path(certs_number("a.voorbeeld.nl")))
+
+
 class DockerTest(unittest.TestCase):
     RAW = [
         {"Names": ["/fotos"], "Image": "photoprism:latest", "State": "running",
@@ -506,6 +574,29 @@ class ActionTest(ServerTest):
         self.assertNotIn("notities", [a["title"] for a in result["attention"]])
         self.assertTrue(next(c for c in result["containers"] if c["name"] == "notities")["ignored"])
         self.assertEqual(self.call("/api/settings", {"ignored": ["a b; rm"]})[0], 400)
+
+    def test_new_route_copies_only_routes_that_point_to_gate(self):
+        route = {"hostname": f"gate.{demo.DOMAIN}", "service": "https://127.0.0.1:443",
+                 "originRequest": {"noTLSVerify": True}}
+        D["tunnels"][0]["ingress"].insert(0, route)
+        self.assertTrue(self.act("add", outside=True, name="een", port="9000")["ok"])
+        self.assertEqual(D["tunnels"][0]["ingress"][-2]["service"], "https://127.0.0.1:443")
+        self.assertEqual(D["tunnels"][0]["ingress"][-2]["originRequest"], {"noTLSVerify": True})
+        with mock.patch.object(ports, "HTTPS", 8444):  # testopstelling: de bestaande route wijst naar een andere proxy
+            self.assertTrue(self.act("add", outside=True, name="twee", port="9001")["ok"])
+        added = D["tunnels"][0]["ingress"][-2]
+        self.assertEqual((added["service"], added["originRequest"]), ("https://127.0.0.1:8444", {"matchSNItoHost": True}))
+
+    def test_test_certificates_do_not_count_once_testing_is_over(self):
+        D["certs"][:] = [{"id": 5, "nice_name": "x (test)", "domain_names": [f"nieuw.{demo.DOMAIN}"],
+                          "expires_on": "2099-01-01 00:00:00", "test": True}]
+        self.assertTrue(self.act("add", name="nieuw", port="9000")["ok"])
+        self.assertEqual(D["hosts"][-1]["certificate_id"], 77)  # een nieuw, echt certificaat
+        self.call("/api/settings", {"acme_staging": True})
+        D["certs"][:] = [{"id": 5, "nice_name": "x (test)", "domain_names": [f"proef.{demo.DOMAIN}"],
+                          "expires_on": "2099-01-01 00:00:00", "test": True}]
+        self.assertTrue(self.act("add", name="proef", port="9000")["ok"])
+        self.assertEqual(D["hosts"][-1]["certificate_id"], 5)
 
     def test_add_rolls_back(self):
         FAIL.add(("PUT", "configurations"))

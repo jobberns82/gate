@@ -82,6 +82,17 @@ class Run:
                 self.note(f"Terugdraaien mislukt: {text}. Controleer dit zelf.", "failed")
 
 
+def points_to_gate(service, address):
+    """True als deze tunnelroute naar Gate wijst: dit adres en de poort waarop Gate van buiten bereikbaar is."""
+    parts = urlsplit(service)
+    wanted = {"http": ports.HTTP, "https": ports.HTTPS}.get(parts.scheme)
+    try:
+        port = parts.port or {"http": 80, "https": 443}.get(parts.scheme)
+    except ValueError:
+        return False
+    return wanted is not None and parts.hostname == address and port == wanted
+
+
 def insert_rules(ingress, name, rules):
     """Vóór de vangnetregel en vóór een wildcard die deze naam ook zou pakken."""
     for index, rule in enumerate(ingress):
@@ -195,7 +206,9 @@ class World:
         if use_proxy:  # de noodknop moet ook werken als de reverse proxy plat ligt
             self.proxy_ip = cfg["server_ip"]
             self.engine = engine
-            self.hosts, self.certs = engine.read()
+            self.hosts, certs = engine.read()
+            # Testcertificaten tellen alleen mee zolang Gate op testcertificaten staat.
+            self.certs = [c for c in certs if cfg["acme_staging"] or not c.get("test")]
 
     def records(self, name):
         return [r for r in self.dns if r["name"].lower() == name]
@@ -422,8 +435,8 @@ class Actions:
             world.require_lock(name, body.get("allow_open") is True)
 
         # Neem de instellingen over van een bestaande route naar Gate.
-        like = [r for r in tunnel["ingress"] if urlsplit(r.get("service", "")).hostname == world.proxy_ip
-                and urlsplit(r["service"]).scheme in ("http", "https") and not r.get("path")]
+        like = [r for r in tunnel["ingress"] if points_to_gate(r.get("service", ""), world.proxy_ip)
+                and not r.get("path")]
         like.sort(key=lambda r: urlsplit(r["service"]).scheme != "https")
         service = like[0]["service"] if like else f"https://{world.proxy_ip}:{ports.HTTPS}"
         options = {k: v for k, v in ((like[0].get("originRequest") if like else None) or {}).items()

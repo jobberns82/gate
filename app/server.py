@@ -42,6 +42,20 @@ class App:
         self.notifier = Notifier(os.path.join(data_dir, "meldingen.json"), self.config, self.collector, self.push)
 
 
+def _replace(self):
+    """Op de achtergrond: testcertificaten door echte vervangen, nadat het testen klaar is."""
+    try:
+        done = self.engine.replace_test_certs(self.config.get())
+        if done:
+            log.info("Testcertificaten vervangen: %s", ", ".join(done))
+            self.collector.clear()
+    except Exception:
+        log.exception("Testcertificaten vervangen mislukt")
+
+
+App.replace_test_certs = _replace
+
+
 def make_handler(app):
     class Handler(BaseHTTPRequestHandler):
         timeout = 30
@@ -189,7 +203,10 @@ def make_handler(app):
                     return self.send(200, {"ok": True})
                 if path != "/api/settings":
                     return self.send(404, {"error": "Niet gevonden"})
+                was_test = app.config.get()["acme_staging"]
                 app.config.update(body)
+                if was_test and not app.config.get()["acme_staging"]:
+                    threading.Thread(target=app.replace_test_certs, daemon=True).start()
                 app.collector.clear()
                 return self.send(200, app.config.public())
             except ValueError as e:

@@ -1,5 +1,13 @@
 # Wijzigingen
 
+## 1.0.1 (2026-12-10)
+
+- Zet je Testcertificaten uit, dan vervangt Gate de bestaande testcertificaten zelf door echte certificaten. De
+  hosts blijven hetzelfde, want de certificaten houden hun naam
+- Testcertificaten tellen niet meer mee voor nieuwe diensten zodra Gate niet meer op testcertificaten staat
+- Een nieuwe externe dienst neemt alleen de instellingen over van een tunnelroute die naar Gate wijst
+  (juiste adres en poort), niet meer van een route naar een andere reverse proxy
+
 ## 1.0.0 (2026-12-10)
 
 Gate is nu zelf de reverse proxy en vervangt Nginx Proxy Manager. Gate gebruikt Nginx als motor.

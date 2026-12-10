@@ -221,6 +221,13 @@ class Engine:
                 return
             self.process = subprocess.Popen(["nginx", "-c", self._main(), "-g", "daemon off;"])
 
+    def replace_test_certs(self, config):
+        """Vervangt testcertificaten door echte en herlaadt Nginx als er iets veranderd is."""
+        done = self.certs.replace_test(config)
+        if done:
+            self.reload()
+        return done
+
     def issue(self, name, config):
         """Vraagt een certificaat aan voor één naam. Geeft het nummer van het certificaat."""
         return self.certs.issue(name, config)
