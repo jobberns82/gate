@@ -118,7 +118,7 @@ async function ignore(name, on) {
 }
 
 const CHIPS = { ok: "in orde", bad: "fout", none: "niet aanwezig", skip: "niet van toepassing", unknown: "onbekend" };
-const WHERE = { off: "Extern gestopt", outside: "Extern", home: "Intern", orphan: "Verweesd", unknown: "Onbekend" };
+const WHERE = { off: "Extern gestopt", outside: "Extern", home: "Intern", orphan: "Alleen DNS", unknown: "Onbekend" };
 // Waar een dienst in de lijst hoort: extern gestopt maar nog als proxy host aanwezig betekent gewoon intern.
 const place = (s) => (s.where === "off" && s.rproxy === "ok" ? "home" : s.where);
 const LOCKS = { locked: "Beveiligd", none: "Onbeveiligd", open: "Openbaar", partly: "Deels openbaar", unknown: "Beveiliging onbekend" };
