@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 1.3.1 (2026-12-10)
+
+- Het menu bovenin en de filters (Alles, Extern, Intern, Meldingen) zijn platte tabbladen met een streep onder
+  het actieve tabblad, in plaats van dikke knoppen
+- De naam van een dienst in de lijst is kleiner
+
 ## 1.3.0 (2026-12-10)
 
 - Zakelijker en compacter: de diensten staan in één tabel met kolomkoppen (Dienst, Adres, Beveiliging, Doel)
