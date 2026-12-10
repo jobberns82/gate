@@ -12,12 +12,12 @@ header { position:relative; display:grid; grid-template-columns:1fr auto; grid-t
 .title { grid-area:title; display:flex; align-items:center; gap:11px; } .title img { width:38px; height:38px; }
 h1 { margin:0; font-size:1.5rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; line-height:1; } h1 span { color:var(--accent); }
 .badge { background:var(--accent); color:var(--onaccent); border-radius:4px; padding:2px 10px; font-size:12px; font-weight:600; }
-.right { grid-area:right; display:flex; align-items:center; justify-content:flex-end; gap:10px; }
-.icon-button, .menu { width:44px; height:44px; background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:4px; }
-.icon-button { font-size:20px; } .icon-button.busy { opacity:.45; }
-.theme { display:flex; position:fixed; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); z-index:10; background:var(--card); border:1px solid var(--line); border-radius:4px; padding:3px; box-shadow:var(--shadow); }
-.theme button { border:0; background:none; color:var(--soft); font-size:.8rem; padding:5px 10px; border-radius:4px; }
-.theme button.on { background:var(--field); color:var(--text); }
+.right { grid-area:right; display:flex; align-items:center; justify-content:flex-end; gap:6px; }
+.icon-button, .menu { width:40px; height:40px; background:none; color:var(--soft); border:0; border-radius:0; }
+.icon-button { display:grid; place-items:center; padding:0; }
+.icon-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.icon-button.busy { opacity:.45; }
+.gear { display:none; }
 .menu { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; } .menu i { width:20px; height:2px; border-radius:2px; background:var(--text); }
 nav { display:none; position:absolute; top:calc(100% + 8px); right:0; z-index:20; flex-direction:column; min-width:220px; gap:4px; background:var(--card); border:1px solid var(--line); border-radius:6px; box-shadow:0 14px 40px rgba(0,0,0,.25); padding:6px; }
 header.open nav { display:flex; }
@@ -67,7 +67,7 @@ h4 { margin:0 0 4px; font-size:17px; }
 .where.icon-only.outside { color:var(--green); }
 .where.icon-only.home { color:var(--blue); }
 .where.icon-only svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-nav button:hover, .filters button:hover, .theme button:hover { color:var(--text); }
+nav button:hover, .filters button:hover { color:var(--text); }
 .filters button:not(.on):hover { border-bottom-color:color-mix(in srgb, var(--soft) 60%, transparent); }
 .chips { display:flex; gap:6px; max-width:340px; margin:8px 0 0; }
 .chip { flex:1; text-align:center; font-size:12px; padding:3px 6px; white-space:nowrap; border-radius:4px; background:var(--field); color:var(--soft); }
@@ -120,12 +120,10 @@ label.warning { color:var(--red); }
   nav button { padding:7px 12px; border-radius:0; font-size:14px; text-align:center; border-bottom:2px solid transparent; }
   nav button.active { background:none; color:var(--text); border-bottom-color:var(--accent); }
   nav button:not(.active):hover { border-bottom-color:color-mix(in srgb, var(--soft) 60%, transparent); }
-  .icon-button { background:none; border:0; width:36px; height:36px; } .icon-button:hover { color:var(--accent); }
-  .theme { background:none; border:0; padding:0; gap:2px; }
-  .theme button { border-radius:0; border-bottom:2px solid transparent; padding:4px 8px; }
-  .theme button.on { background:none; color:var(--text); border-bottom-color:var(--accent); }
+  .icon-button { background:none; border:0; border-radius:0; width:36px; height:36px; color:var(--soft); } .icon-button:hover { color:var(--text); }
+  .gear { display:grid; } .gear.active { color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
+  nav .only-menu { display:none; }
   .menu { display:none; }
-  .theme { position:static; box-shadow:none; }
   .tiles { grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin-bottom:12px; }
   .service { display:grid; grid-template-columns:250px minmax(0,1fr) 124px; column-gap:16px; align-items:center; }
   .thead { display:grid; grid-template-columns:250px minmax(0,1fr) 124px; column-gap:16px; padding:6px 8px 6px 12px; border-bottom:1px solid var(--line); font-size:11.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--soft); }

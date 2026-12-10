@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 1.5.0 (2026-12-10)
+
+- Eén rustige balk bovenin: links de tabbladen Overzicht, Diensten, Inlogpogingen en Logboek, rechts platte
+  pictogrammen voor verversen, weergave en Instellingen (tandwiel). Op een smal scherm staat Instellingen in het menu
+- De weergave is één knop die doorloopt: donker, licht, automatisch. Het pictogram toont de gekozen stand
+
 ## 1.4.1 (2026-12-10)
 
 - De wereldbol (extern) is groen en het huisje (intern) is blauw

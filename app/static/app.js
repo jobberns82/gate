@@ -487,7 +487,7 @@ async function load(refresh) {
 
 function show(tab) {
   document.querySelectorAll("[data-page]").forEach((p) => { p.hidden = p.id !== tab; });
-  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelector("header").classList.remove("open");
   $("menu").setAttribute("aria-expanded", "false");
   window.scrollTo(0, 0);
@@ -520,7 +520,7 @@ async function start() {
   const session = await (await fetch("/api/session")).json();
   const inside = session.logged_in === true;
   document.querySelector("main").hidden = !inside;
-  for (const id of ["tabs", "menu", "refresh"]) $(id).hidden = !inside;
+  for (const id of ["tabs", "menu", "refresh", "gear"]) $(id).hidden = !inside;
   $("login").hidden = inside;
   if (!inside) {
     data = null;
@@ -542,7 +542,7 @@ async function start() {
   timer = setInterval(() => { if (!document.hidden) load(false); }, 60000);
 }
 
-document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
+document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
 document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => setFilter(b.dataset.filter)));
 document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { setFilter(b.dataset.go); show("services"); }));
 $("search").addEventListener("input", renderServices);
