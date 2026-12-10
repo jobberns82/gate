@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 1.5.1 (2026-12-10)
+
+- De bovenbalk is één werkbalk met knoppen: links het logo, een scheidingslijn en de tabbladen, rechts verversen,
+  weergave en Instellingen (tandwiel). Knoppen zijn plat en krijgen bij hover en als ze actief zijn een lichte
+  achtergrond. De balk is lager en het logo kleiner
+
 ## 1.5.0 (2026-12-10)
 
 - Eén rustige balk bovenin: links de tabbladen Overzicht, Diensten, Inlogpogingen en Logboek, rechts platte
