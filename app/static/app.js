@@ -127,21 +127,38 @@ function button(text, className, onClick) {
 const ICONS = {
   pencil: ["M4 20l1-4L16.5 4.500a2.100 2.100 0 0 1 3 3L8 19l-4 1z", "M14.500 6.500l3 3"],
   pulse: ["M3 12h4l2.500-6 4 12 2.500-6h5"],
+  house: ["M4 11l8-7 8 7", "M6 10v10h12V10", "M10 20v-5h4v5"],
   globe: ["M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z", "M3 12h18", "M12 3c2.500 2.500 3.800 5.500 3.800 9s-1.300 6.500-3.800 9c-2.500-2.500-3.800-5.500-3.800-9S9.500 5.500 12 3z"],
   lock: ["M6 11h12v9H6z", "M8.500 11V8a3.500 3.500 0 0 1 7 0v3"],
   trash: ["M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13", "M10 11v5", "M14 11v5"],
 };
 
-function iconButton(name, label, className, onClick) {
-  const node = button("", `icon ${className}`, onClick), ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
+function svgIcon(name) {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true");
   for (const d of ICONS[name]) { const path = document.createElementNS(ns, "path"); path.setAttribute("d", d); svg.append(path); }
-  node.append(svg); node.title = label; node.setAttribute("aria-label", label);
+  return svg;
+}
+
+function iconButton(name, label, className, onClick) {
+  const node = button("", `icon ${className}`, onClick);
+  node.append(svgIcon(name)); node.title = label; node.setAttribute("aria-label", label);
+  return node;
+}
+
+// Extern of intern als pictogram (wereldbol of huisje); de overige standen blijven tekst.
+function whereBadge(s) {
+  const key = place(s), text = WHERE[key];
+  if (key !== "outside" && key !== "home") return el("span", `where ${key}`, text);
+  const node = el("span", `where ${key} icon-only`, svgIcon(key === "outside" ? "globe" : "house"));
+  node.title = text; node.setAttribute("role", "img"); node.setAttribute("aria-label", text);
   return node;
 }
 
 const editable = (s) => !data.demo && !s.host.includes("*") && s.host !== data.domain;
+
+// Externe toegang inschakelen, stoppen of hervatten: dat staat onder het potlood (Dienst bewerken).
+const externalOption = (s) => (s.where === "outside" && s.exact) || s.where === "off" || s.where === "home";
 
 // De knoppen staan altijd op dezelfde plek in de regel. Een knop die niet kan, laat een lege plek.
 function rowIcons(s) {
@@ -151,11 +168,8 @@ function rowIcons(s) {
   // Een scherm met eigen instellingen blijft van Cloudflare; een eigen scherm ernaast kan wel.
   const login = s.login && s.where !== "orphan" && (s.login.mode !== "manual" || !s.login.own);
   return el("div", "icons",
-    s.where === "outside" && s.exact ? slot(true, "globe", "Externe toegang stoppen", "on", () => askDisable(s))
-      : s.where === "off" ? slot(true, "globe", "Externe toegang hervatten", "stopped", () => askEnable(s))
-      : slot(s.where === "home", "globe", "Extern bereikbaar maken", "", () => askAdd(s)),
     slot(login, "lock", s.login && s.login.mode === "new" ? "Toegang instellen (inloggen via Cloudflare)" : "Toegang wijzigen", "", () => askLogin(s)),
-    slot(s.proxy, "pencil", "Dienst bewerken", "", () => askEdit(s)),
+    slot(s.proxy || externalOption(s), "pencil", "Dienst bewerken", "", () => askEdit(s)),
     slot(s.where !== "orphan", "pulse", "Controleren", "", () => askCheck(s)),
     iconButton("trash", "Verwijderen", "danger", () => askDelete(s)));
 }
@@ -177,6 +191,7 @@ function ask({ title, text, ok, path, body, fields = [], confirm = "" }) {
   $("loginFields").hidden = !fields.includes("login") && !fields.includes("add");
   $("ownField").hidden = true;
   $("dialogRemove").hidden = true;
+  $("dialogExternal").hidden = true;
   $("sharedField").hidden = true;
   for (const id of ["nameField", "keepHelp", "emailsField", "containerField"]) $(id).hidden = false;
   $("more").open = false;
@@ -226,6 +241,19 @@ function askEdit(s) {
   const form = $("dialogForm");
   for (const id of ["outsideField", "nameField", "keepHelp", "loginFields", "containerField"]) $(id).hidden = true;
   $("more").open = true;
+  const external = s.where === "outside" && s.exact ? ["Externe toegang stoppen", () => askDisable(s)]
+    : s.where === "off" ? ["Externe toegang hervatten", () => askEnable(s)]
+    : s.where === "home" ? ["Extern bereikbaar maken", () => askAdd(s)] : null;
+  if (external) {
+    $("dialogExternal").textContent = external[0];
+    $("dialogExternal").onclick = () => { $("dialog").close(); external[1](); };
+    $("dialogExternal").hidden = false;
+  }
+  if (!proxy) {  // geen proxy host in Gate: dan valt hier alleen de externe toegang te regelen
+    $("addFields").hidden = true; $("dialogOk").hidden = true;
+    $("dialogText").textContent = "Deze dienst heeft geen proxy host in Gate. Hier kun je alleen de externe toegang beheren.";
+    return;
+  }
   form.port.value = proxy.port; form.host.value = proxy.host; form.scheme.value = proxy.scheme;
   form.websockets.checked = proxy.websockets;
   // Het huidige certificaat staat altijd in de lijst en is voorgeselecteerd.
@@ -395,7 +423,7 @@ async function runAction(event) {
     $("steps").replaceChildren(...result.steps.map((s) => el("li", MARKS[s.state] || "", s.text)));
     if (result.needs_open) $("openField").hidden = false;
     $("dialogError").textContent = result.error || "";
-    if (result.ok && pending.path !== "check") { pending.done = true; ok.hidden = true; $("dialogRemove").hidden = true; $("dialogCancel").textContent = "Sluiten"; }
+    if (result.ok && pending.path !== "check") { pending.done = true; ok.hidden = true; $("dialogRemove").hidden = true; $("dialogExternal").hidden = true; $("dialogCancel").textContent = "Sluiten"; }
   } catch (e) { $("steps").replaceChildren(); $("dialogError").textContent = e.message; }
   ok.disabled = false;
   await load(false);
@@ -429,7 +457,7 @@ function serviceCard(s) {
     if (!opened.delete(s.host)) opened.add(s.host);
     show();
   });
-  toggle.append(el("h4", "", s.label), el("span", `where ${place(s)}`, WHERE[place(s)]));
+  toggle.append(el("h4", "", s.label), whereBadge(s));
   const show = () => { details.hidden = !opened.has(s.host); toggle.setAttribute("aria-expanded", String(!details.hidden)); };
   show();
   // Smal scherm: tweede regel. Breed scherm: kolommen naast de naam.
