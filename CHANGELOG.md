@@ -1,5 +1,9 @@
 # Wijzigingen
 
+## 1.4.1 (2026-12-10)
+
+- De wereldbol (extern) is groen en het huisje (intern) is blauw
+
 ## 1.4.0 (2026-12-10)
 
 - Menu, filters en de knoppen rechtsboven (verversen, weergave) zijn platte tekst: alleen hover en een streep onder
