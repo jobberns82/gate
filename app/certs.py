@@ -73,8 +73,26 @@ class Certs:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(f"dns_cloudflare_api_token = {token}\n")
 
+    def _obtain(self, name, config, replace=False):
+        self._credentials(config["cf_token"])
+        args = ["certonly", "--agree-tos", "-m", config["cert_email"], "--dns-cloudflare",
+                "--dns-cloudflare-credentials", self.credentials, "--dns-cloudflare-propagation-seconds", "30",
+                "--cert-name", name, "-d", name]
+        if config.get("acme_staging"):
+            args.append("--staging")
+        if replace:  # een testcertificaat vervangen door een echt certificaat onder dezelfde naam
+            args.append("--force-renewal")
+        self._certbot(*args)
+
+    def _is_test(self, name):
+        return any(c["nice_name"].startswith(name) and c["test"] for c in self.listing())
+
     def issue(self, name, config):
-        """Vraagt een certificaat aan, of geeft het bestaande terug. Geeft het nummer."""
+        """Vraagt een certificaat aan, of geeft het bestaande terug. Geeft het nummer.
+
+        Staat Gate niet meer op testcertificaten en is het bestaande certificaat een testcertificaat,
+        dan wordt het vervangen door een echt certificaat. Het nummer blijft gelijk, dus hosts blijven werken.
+        """
         if not NAME.fullmatch(name) or name.startswith("*"):
             raise ApiError("Deze naam is niet geschikt voor een certificaat.")
         if not config.get("cert_email"):
@@ -82,16 +100,31 @@ class Certs:
         if not config.get("cf_token"):
             raise ApiError("Vul bij Instellingen eerst het Cloudflare-token in.")
         with self.lock:
-            if os.path.isfile(os.path.join(self.live, name, "cert.pem")):
+            exists = os.path.isfile(os.path.join(self.live, name, "cert.pem"))
+            if exists and (config.get("acme_staging") or not self._is_test(name)):
                 return number(name)
-            self._credentials(config["cf_token"])
-            args = ["certonly", "--agree-tos", "-m", config["cert_email"], "--dns-cloudflare",
-                    "--dns-cloudflare-credentials", self.credentials, "--dns-cloudflare-propagation-seconds", "30",
-                    "--cert-name", name, "-d", name]
-            if config.get("acme_staging"):
-                args.append("--staging")
-            self._certbot(*args)
+            self._obtain(name, config, replace=exists)
             return number(name)
+
+    def replace_test(self, config):
+        """Vervangt alle testcertificaten door echte, als Gate niet meer op testcertificaten staat.
+
+        Geeft de namen van de vervangen certificaten. Mislukt er één, dan blijft het testcertificaat staan.
+        """
+        if config.get("acme_staging") or not config.get("cf_token") or not config.get("cert_email"):
+            return []
+        done = []
+        with self.lock:
+            for cert in self.listing():
+                if not cert["test"]:
+                    continue
+                name = cert["nice_name"].removesuffix(" (test)")
+                try:
+                    self._obtain(name, config, replace=True)
+                    done.append(name)
+                except ApiError:
+                    log.warning("Testcertificaat %s kon niet worden vervangen", name)
+        return done
 
     def renew(self, config):
         """Vernieuwt certificaten die bijna verlopen. True als er iets is vernieuwd."""
