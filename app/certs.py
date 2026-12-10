@@ -14,6 +14,14 @@ log = logging.getLogger("gate")
 NAME = re.compile(r"(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}")
 
 
+def wildcard_covers(name, domain):
+    """True als het wildcardcertificaat van het domein deze naam dekt: het domein zelf of één niveau eronder."""
+    domain = (domain or "").lower()
+    if not domain or not name:
+        return False
+    return name == domain or (name.endswith("." + domain) and "." not in name[:-len(domain) - 1])
+
+
 def number(name):
     """Een vast, positief nummer per certificaat, afgeleid van de naam."""
     return zlib.crc32(name.encode()) & 0x7FFFFFFF or 1
@@ -52,7 +60,8 @@ class Certs:
             except (OSError, ValueError, x509.ExtensionNotFound):
                 log.warning("Certificaat %s is onleesbaar", name)
                 continue
-            result.append({"id": number(name), "nice_name": name + (" (test)" if test else ""),
+            shown = "*." + name if "*." + name in names else name
+            result.append({"id": number(name), "nice_name": shown + (" (test)" if test else ""), "lineage": name,
                            "domain_names": names, "expires_on": expires.isoformat(), "test": test})
         return result
 
@@ -73,22 +82,37 @@ class Certs:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(f"dns_cloudflare_api_token = {token}\n")
 
-    def _obtain(self, name, config, replace=False):
+    def _obtain(self, lineage, names, config, replace=False):
         self._credentials(config["cf_token"])
         args = ["certonly", "--agree-tos", "-m", config["cert_email"], "--dns-cloudflare",
                 "--dns-cloudflare-credentials", self.credentials, "--dns-cloudflare-propagation-seconds", "30",
-                "--cert-name", name, "-d", name]
+                "--cert-name", lineage]
+        for name in names:
+            args += ["-d", name]
         if config.get("acme_staging"):
             args.append("--staging")
         if replace:  # een testcertificaat vervangen door een echt certificaat onder dezelfde naam
             args.append("--force-renewal")
         self._certbot(*args)
 
-    def _is_test(self, name):
-        return any(c["nice_name"].startswith(name) and c["test"] for c in self.listing())
+    def _is_test(self, lineage):
+        return any(c["lineage"] == lineage and c["test"] for c in self.listing())
+
+    def plan(self, name, config):
+        """Welk certificaat bij deze naam hoort: (naam van het certificaat, namen erop).
+
+        Namen in het domein delen één wildcardcertificaat (het domein en *.domein). Zo komen niet alle
+        subdomeinen in de openbare certificaatlogs en is er maar één certificaat te vernieuwen.
+        """
+        domain = (config.get("domain") or "").lower()
+        if wildcard_covers(name, domain):
+            return domain, [domain, "*." + domain]
+        return name, [name]
 
     def issue(self, name, config):
         """Vraagt een certificaat aan, of geeft het bestaande terug. Geeft het nummer.
+
+        Voor namen in het domein is dat het wildcardcertificaat (zie plan()).
 
         Staat Gate niet meer op testcertificaten en is het bestaande certificaat een testcertificaat,
         dan wordt het vervangen door een echt certificaat. Het nummer blijft gelijk, dus hosts blijven werken.
@@ -99,12 +123,13 @@ class Certs:
             raise ApiError("Vul bij Instellingen een e-mailadres in voor Let's Encrypt.")
         if not config.get("cf_token"):
             raise ApiError("Vul bij Instellingen eerst het Cloudflare-token in.")
+        lineage, names = self.plan(name, config)
         with self.lock:
-            exists = os.path.isfile(os.path.join(self.live, name, "cert.pem"))
-            if exists and (config.get("acme_staging") or not self._is_test(name)):
-                return number(name)
-            self._obtain(name, config, replace=exists)
-            return number(name)
+            exists = os.path.isfile(os.path.join(self.live, lineage, "cert.pem"))
+            if exists and (config.get("acme_staging") or not self._is_test(lineage)):
+                return number(lineage)
+            self._obtain(lineage, names, config, replace=exists)
+            return number(lineage)
 
     def replace_test(self, config):
         """Vervangt alle testcertificaten door echte, als Gate niet meer op testcertificaten staat.
@@ -118,13 +143,18 @@ class Certs:
             for cert in self.listing():
                 if not cert["test"]:
                     continue
-                name = cert["nice_name"].removesuffix(" (test)")
                 try:
-                    self._obtain(name, config, replace=True)
-                    done.append(name)
+                    self._obtain(cert["lineage"], cert["domain_names"], config, replace=True)
+                    done.append(cert["lineage"])
                 except ApiError:
-                    log.warning("Testcertificaat %s kon niet worden vervangen", name)
+                    log.warning("Testcertificaat %s kon niet worden vervangen", cert["lineage"])
         return done
+
+    def delete(self, lineage):
+        """Verwijdert een certificaat dat nergens meer gebruikt wordt."""
+        if lineage in self._lineages():
+            with self.lock:
+                self._certbot("delete", "--cert-name", lineage)
 
     def renew(self, config):
         """Vernieuwt certificaten die bijna verlopen. True als er iets is vernieuwd."""

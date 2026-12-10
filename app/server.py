@@ -42,6 +42,17 @@ class App:
         self.notifier = Notifier(os.path.join(data_dir, "meldingen.json"), self.config, self.collector, self.push)
 
 
+def _merge(self):
+    """Op de achtergrond: losse certificaten van hosts in het domein samenvoegen tot één wildcard."""
+    try:
+        done = self.engine.merge_certs(self.config.get())
+        if done:
+            log.info("Certificaten samengevoegd tot één wildcard: %s", ", ".join(done))
+            self.collector.clear()
+    except Exception:
+        log.exception("Certificaten samenvoegen mislukt")
+
+
 def _replace(self):
     """Op de achtergrond: testcertificaten door echte vervangen, nadat het testen klaar is."""
     try:
@@ -54,6 +65,7 @@ def _replace(self):
 
 
 App.replace_test_certs = _replace
+App.merge_certs = _merge
 
 
 def make_handler(app):
@@ -207,6 +219,8 @@ def make_handler(app):
                 app.config.update(body)
                 if was_test and not app.config.get()["acme_staging"]:
                     threading.Thread(target=app.replace_test_certs, daemon=True).start()
+                else:
+                    threading.Thread(target=app.merge_certs, daemon=True).start()
                 app.collector.clear()
                 return self.send(200, app.config.public())
             except ValueError as e:
@@ -239,6 +253,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     app = App(os.environ.get("DATA_DIR", "/data"))
     app.engine.start()
+    threading.Thread(target=app.merge_certs, daemon=True).start()
     threading.Thread(target=app.notifier.run, daemon=True).start()
     threading.Thread(target=renew_loop, args=(app,), daemon=True).start()
     port = int(os.environ.get("PORT", 8080))
