@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 1.5.2 (2026-12-10)
+
+- Kop zonder balk of lijn: logo en tabbladen links (actief tabblad onderstreept), pictogrammen rechts
+- Zoekbalk met vergrootglas en de filters als één groep, allemaal even hoog en uitgelijnd met de tabel
+
 ## 1.5.1 (2026-12-10)
 
 - De bovenbalk is één werkbalk met knoppen: links het logo, een scheidingslijn en de tabbladen, rechts verversen,
