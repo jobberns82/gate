@@ -1,5 +1,13 @@
 # Wijzigingen
 
+## 1.4.0 (2026-12-10)
+
+- Menu, filters en de knoppen rechtsboven (verversen, weergave) zijn platte tekst: alleen hover en een streep onder
+  het gekozen onderdeel, geen knopvorm
+- Extern en Intern staan in de lijst als pictogram: een wereldbol of een huisje. De tekst staat in de tooltip
+- Externe toegang inschakelen, stoppen en hervatten staat onder het potlood (Dienst bewerken). Een dienst zonder
+  proxy host in Gate kan daar ook de externe toegang beheren. Op de regel zelf staat de wereldbol niet meer
+
 ## 1.3.1 (2026-12-10)
 
 - Het menu bovenin en de filters (Alles, Extern, Intern, Meldingen) zijn platte tabbladen met een streep onder
