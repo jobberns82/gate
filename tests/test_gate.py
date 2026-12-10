@@ -152,6 +152,9 @@ class FakeEngine:
     def reload(self):
         pass
 
+    def merge_certs(self, config):
+        return []
+
 
 def start(handler):
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -338,7 +341,7 @@ class ImporterTest(unittest.TestCase):
 
 
 class CertsTest(unittest.TestCase):
-    CONFIG = {"cf_token": "t" * 40, "cert_email": "a@b.nl", "acme_staging": False}
+    CONFIG = {"cf_token": "t" * 40, "cert_email": "a@b.nl", "acme_staging": False, "domain": "voorbeeld.nl"}
 
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
@@ -349,7 +352,7 @@ class CertsTest(unittest.TestCase):
     def tearDown(self):
         self.folder.cleanup()
 
-    def lineage(self, name, test):
+    def lineage(self, name, test, names=None):
         from cryptography import x509
         from cryptography.hazmat.primitives import hashes, serialization
         from cryptography.hazmat.primitives.asymmetric import ec
@@ -361,7 +364,8 @@ class CertsTest(unittest.TestCase):
         cert = (x509.CertificateBuilder().subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)]))
                 .issuer_name(issuer).public_key(key.public_key()).serial_number(1)
                 .not_valid_before(now).not_valid_after(now + timedelta(days=60))
-                .add_extension(x509.SubjectAlternativeName([x509.DNSName(name)]), False).sign(key, hashes.SHA256()))
+                .add_extension(x509.SubjectAlternativeName([x509.DNSName(n) for n in names or [name]]), False)
+                .sign(key, hashes.SHA256()))
         folder = os.path.join(self.certs.live, name)
         os.makedirs(folder)
         with open(os.path.join(folder, "cert.pem"), "wb") as f:
@@ -377,12 +381,12 @@ class CertsTest(unittest.TestCase):
         self.assertEqual(found["a.voorbeeld.nl"]["id"], certs_number("a.voorbeeld.nl"))
 
     def test_a_test_certificate_is_replaced_once_testing_is_over(self):
-        self.lineage("a.voorbeeld.nl", True)
+        self.lineage("voorbeeld.nl", True, ["voorbeeld.nl", "*.voorbeeld.nl"])
         testing = {**self.CONFIG, "acme_staging": True}
-        self.assertEqual(self.certs.issue("a.voorbeeld.nl", testing), certs_number("a.voorbeeld.nl"))
+        self.assertEqual(self.certs.issue("a.voorbeeld.nl", testing), certs_number("voorbeeld.nl"))
         self.assertEqual(self.calls, [])  # tijdens het testen blijft het bestaande certificaat
         self.assertEqual(self.certs.replace_test(testing), [])
-        self.assertEqual(self.certs.issue("a.voorbeeld.nl", self.CONFIG), certs_number("a.voorbeeld.nl"))
+        self.assertEqual(self.certs.issue("a.voorbeeld.nl", self.CONFIG), certs_number("voorbeeld.nl"))
         self.assertIn("--force-renewal", self.calls[0])
         self.assertNotIn("--staging", self.calls[0])
 
@@ -400,6 +404,88 @@ class CertsTest(unittest.TestCase):
         self.certs._certbot = broken
         self.assertEqual(self.certs.replace_test(self.CONFIG), [])
         self.assertTrue(self.certs.path(certs_number("a.voorbeeld.nl")))
+
+
+    def test_names_in_the_domain_share_one_wildcard(self):
+        number = self.certs.issue("a.voorbeeld.nl", self.CONFIG)
+        self.assertEqual(number, certs_number("voorbeeld.nl"))
+        args = self.calls[0]
+        self.assertEqual(args[args.index("--cert-name") + 1], "voorbeeld.nl")
+        self.assertEqual([args[i + 1] for i, a in enumerate(args) if a == "-d"], ["voorbeeld.nl", "*.voorbeeld.nl"])
+        self.lineage("voorbeeld.nl", False, ["voorbeeld.nl", "*.voorbeeld.nl"])
+        self.calls.clear()
+        self.assertEqual(self.certs.issue("b.voorbeeld.nl", self.CONFIG), number)
+        self.assertEqual(self.calls, [])  # het bestaande wildcard wordt hergebruikt
+        self.assertEqual(self.certs.listing()[0]["nice_name"], "*.voorbeeld.nl")
+
+    def test_deeper_or_foreign_names_get_their_own_certificate(self):
+        self.assertEqual(self.certs.issue("a.b.voorbeeld.nl", self.CONFIG), certs_number("a.b.voorbeeld.nl"))
+        self.assertEqual(self.certs.issue("x.anders.nl", self.CONFIG), certs_number("x.anders.nl"))
+        self.assertEqual([c[c.index("-d") + 1] for c in self.calls], ["a.b.voorbeeld.nl", "x.anders.nl"])
+
+    def test_a_wildcard_test_certificate_is_replaced_with_all_its_names(self):
+        self.lineage("voorbeeld.nl", True, ["voorbeeld.nl", "*.voorbeeld.nl"])
+        self.assertEqual(self.certs.replace_test(self.CONFIG), ["voorbeeld.nl"])
+        args = self.calls[0]
+        self.assertEqual([args[i + 1] for i, a in enumerate(args) if a == "-d"], ["voorbeeld.nl", "*.voorbeeld.nl"])
+
+    def test_wildcard_covers(self):
+        covers = certs_module.wildcard_covers
+        self.assertTrue(covers("voorbeeld.nl", "voorbeeld.nl"))
+        self.assertTrue(covers("a.voorbeeld.nl", "voorbeeld.nl"))
+        self.assertFalse(covers("a.b.voorbeeld.nl", "voorbeeld.nl"))
+        self.assertFalse(covers("xvoorbeeld.nl", "voorbeeld.nl"))
+        self.assertFalse(covers("a.voorbeeld.nl", ""))
+
+
+class MergeTest(unittest.TestCase):
+    CONFIG = CertsTest.CONFIG
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.engine = engine_module.Engine(self.folder.name, run=lambda *a: (True, ""))
+        self.calls, self.deleted = [], []
+        self.engine.certs._certbot = lambda *a, **kw: self.calls.append(a)
+        self.engine.certs.delete = self.deleted.append
+        self.helper = CertsTest("test_wildcard_covers")
+        self.helper.certs = self.engine.certs
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def host(self, name, cert):
+        return {"domain_names": [name], "forward_host": "192.0.2.5", "forward_port": 8080, "certificate_id": cert}
+
+    def test_hosts_with_their_own_certificate_move_to_the_wildcard(self):
+        for name in ("a.voorbeeld.nl", "b.voorbeeld.nl", "a.b.voorbeeld.nl"):
+            self.helper.lineage(name, True)
+        for name in ("a.voorbeeld.nl", "b.voorbeeld.nl", "a.b.voorbeeld.nl"):
+            self.engine.create_host(self.host(name, certs_number(name)))
+        def issue(name, config):
+            self.helper.lineage("voorbeeld.nl", True, ["voorbeeld.nl", "*.voorbeeld.nl"])
+            return certs_number("voorbeeld.nl")
+        with mock.patch.object(self.engine.certs, "issue", issue):
+            self.assertEqual(self.engine.merge_certs(self.CONFIG), ["a.voorbeeld.nl", "b.voorbeeld.nl"])
+        ids = {h["domain_names"][0]: h["certificate_id"] for h in self.engine.hosts}
+        self.assertEqual(ids["a.voorbeeld.nl"], certs_number("voorbeeld.nl"))
+        self.assertEqual(ids["b.voorbeeld.nl"], certs_number("voorbeeld.nl"))
+        self.assertEqual(ids["a.b.voorbeeld.nl"], certs_number("a.b.voorbeeld.nl"))  # dieper: houdt eigen certificaat
+        self.assertEqual(sorted(self.deleted), ["a.voorbeeld.nl", "b.voorbeeld.nl"])
+        self.assertEqual(self.engine.merge_certs(self.CONFIG), [])  # tweede keer: niets meer te doen
+
+    def test_failed_request_changes_nothing(self):
+        self.helper.lineage("a.voorbeeld.nl", True)
+        self.engine.create_host(self.host("a.voorbeeld.nl", certs_number("a.voorbeeld.nl")))
+        def broken(*args, **kw):
+            raise ApiError("nee")
+        self.engine.certs._certbot = broken
+        with self.assertRaises(ApiError):
+            self.engine.merge_certs(self.CONFIG)
+        self.assertEqual(self.engine.hosts[0]["certificate_id"], certs_number("a.voorbeeld.nl"))
+        self.assertEqual(self.deleted, [])
+
+    def test_nothing_happens_without_settings(self):
+        self.assertEqual(self.engine.merge_certs({**self.CONFIG, "cf_token": ""}), [])
 
 
 class DockerTest(unittest.TestCase):

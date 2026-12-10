@@ -1,5 +1,15 @@
 # Wijzigingen
 
+## 1.1.0 (2026-12-10)
+
+- Eén wildcardcertificaat (het domein en `*.domein`) voor alle hosts in je domein, in plaats van een certificaat per
+  host. Dat is sneller, er is maar één certificaat te vernieuwen en je subdomeinen komen niet los in de openbare
+  certificaatlogs. Namen buiten het domein of dieper dan één niveau houden een eigen certificaat
+- Hosts die al een eigen certificaat hebben, worden bij het opstarten en na het opslaan van de instellingen
+  automatisch op het wildcard gezet. De losse certificaten worden daarna verwijderd. Mislukt de aanvraag, dan
+  verandert er niets
+- Zet je Testcertificaten uit, dan worden eerst de hosts samengevoegd en daarna pas de testcertificaten vervangen
+
 ## 1.0.1 (2026-12-10)
 
 - Zet je Testcertificaten uit, dan vervangt Gate de bestaande testcertificaten zelf door echte certificaten. De

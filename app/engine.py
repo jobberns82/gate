@@ -6,7 +6,7 @@ de vorige werkende config terug en blijft alles draaien zoals het was.
 import json, logging, os, re, shutil, subprocess, threading
 
 from .auth import write_private
-from .certs import Certs
+from .certs import Certs, wildcard_covers
 from .clients import ApiError
 
 log = logging.getLogger("gate")
@@ -223,10 +223,38 @@ class Engine:
 
     def replace_test_certs(self, config):
         """Vervangt testcertificaten door echte en herlaadt Nginx als er iets veranderd is."""
+        self.merge_certs(config)  # eerst samenvoegen, zodat niet elke losse naam een echt certificaat krijgt
         done = self.certs.replace_test(config)
         if done:
             self.reload()
         return done
+
+    def merge_certs(self, config):
+        """Zet hosts met een eigen certificaat over op het wildcardcertificaat van het domein.
+
+        Geeft de namen van de samengevoegde certificaten. Mislukt het aanvragen, dan verandert er niets.
+        """
+        domain = (config.get("domain") or "").lower()
+        if not (domain and config.get("cf_token") and config.get("cert_email")):
+            return []
+        with self.lock:
+            single = {}
+            for host in self.hosts:
+                path = self.certs.path(host["certificate_id"]) if host["certificate_id"] else None
+                lineage = os.path.basename(path) if path else None
+                if lineage and lineage != domain and wildcard_covers(lineage, domain) \
+                        and all(wildcard_covers(n, domain) for n in host["domain_names"]):
+                    single.setdefault(lineage, []).append(host["id"])
+            if not single:
+                return []
+            number = self.certs.issue(domain, config)
+            moved = {i for ids in single.values() for i in ids}
+            self._apply([dict(h, certificate_id=number) if h["id"] in moved else h for h in self.hosts])
+            used = {os.path.basename(self.certs.path(h["certificate_id"]) or "") for h in self.hosts}
+            for lineage in single:
+                if lineage not in used:
+                    self.certs.delete(lineage)
+            return sorted(single)
 
     def issue(self, name, config):
         """Vraagt een certificaat aan voor één naam. Geeft het nummer van het certificaat."""
