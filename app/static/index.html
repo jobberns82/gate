@@ -78,7 +78,10 @@
     <input type="search" id="search" placeholder="Zoeken" aria-label="Zoeken">
     <button type="button" id="addButton" class="add" title="Dienst toevoegen" aria-label="Dienst toevoegen">+ Dienst toevoegen</button>
   </div>
-  <div id="serviceList" class="services"></div>
+  <div class="table">
+    <div class="thead" aria-hidden="true"><span>Dienst</span><span class="cols"><span>Adres</span><span>Beveiliging</span><span>Doel</span></span><span></span></div>
+    <div id="serviceList" class="services"></div>
+  </div>
   <p class="help">Klik op een regel voor de status van proxy, tunnel en DNS.</p>
 </section>
 
