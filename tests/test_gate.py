@@ -2,7 +2,11 @@ import copy, json, os, tempfile, threading, unittest, urllib.error, urllib.reque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from app import check, clients, demo, overview
+import sqlite3
+
+from app import check, clients, demo, docker, engine as engine_module, importer, overview
+from app.certs import number as certs_number
+from app.clients import ApiError
 from app.config import Config
 from app.server import App, make_handler
 from app.notify import INTERVAL
@@ -17,7 +21,7 @@ DENY = set()
 
 
 class Fake(BaseHTTPRequestHandler):
-    """Nagebootste Cloudflare en NPM."""
+    """Nagebootste Cloudflare."""
     def log_message(self, *args):
         pass
 
@@ -41,11 +45,6 @@ class Fake(BaseHTTPRequestHandler):
         body = self.body()
         if self.broken():
             return
-        if self.path == "/api/tokens":
-            return self.reply({"token": "npm-sleutel"})
-        if self.path == "/api/nginx/proxy-hosts":
-            D["hosts"].append({**body, "id": 99, "enabled": True})
-            return self.reply({"id": 99}, 201)
         if self.path.endswith("/access/policies"):
             number = f"p-nieuw{len(D['policies'])}"
             D["policies"][number] = {**body, "id": number, "reusable": True, "app_count": 0}
@@ -63,10 +62,6 @@ class Fake(BaseHTTPRequestHandler):
         body = self.body()
         if not self.broken():
             parts = urlsplit(self.path).path.split("/access/")
-            if "/nginx/proxy-hosts/" in self.path:
-                host = next(h for h in D["hosts"] if str(h["id"]) == self.path.rsplit("/", 1)[1])
-                host.update(body)
-                return self.reply(host)
             if len(parts) == 2:
                 kind, *rest = parts[1].split("/")
                 if kind == "policies" or "policies" in rest:
@@ -94,9 +89,8 @@ class Fake(BaseHTTPRequestHandler):
             else:
                 D["policies"].pop(last, None)
             return self.reply({"success": True, "result": {"id": last}})
-        key = "hosts" if "proxy-hosts" in self.path else "dns"
-        D[key][:] = [x for x in D[key] if str(x.get("id")) != last]
-        self.reply({"success": True} if key == "dns" else True)
+        D["dns"][:] = [x for x in D["dns"] if str(x.get("id")) != last]
+        self.reply({"success": True})
 
     def do_GET(self):
         if self.broken():
@@ -106,10 +100,6 @@ class Fake(BaseHTTPRequestHandler):
             return self.reply({})
         if any(part in path for part in DENY):
             return self.reply({"success": False}, 403)
-        if path == "/api/nginx/proxy-hosts":
-            return self.reply(D["hosts"])
-        if path == "/api/nginx/certificates":
-            return self.reply(D["certs"])
         if "/access/apps/" in path:
             found = next(a for a in D["apps"] if a.get("id") == path.rsplit("/", 1)[1])
             return self.reply({"success": True, "result": found})
@@ -128,6 +118,38 @@ class Fake(BaseHTTPRequestHandler):
         self.reply({"success": True, "result": result})
 
 
+class FakeEngine:
+    """Een reverse proxy in het geheugen, met dezelfde voorkant als de echte."""
+    def read(self):
+        return copy.deepcopy(D["hosts"]), copy.deepcopy(D["certs"])
+
+    def _fail(self, method):
+        SEEN.append((method, "/api/nginx/proxy-hosts"))
+        if any(m == method and part in "/api/nginx/proxy-hosts" for m, part in FAIL):
+            raise ApiError("antwoordde met fout 500: proefstoring.", 500)
+
+    def create_host(self, host):
+        self._fail("POST")
+        D["hosts"].append({**host, "id": 99, "enabled": True})
+        return 99
+
+    def update_host(self, number, fields):
+        self._fail("PUT")
+        next(h for h in D["hosts"] if h["id"] == number).update(fields)
+
+    def delete_host(self, number):
+        self._fail("DELETE")
+        D["hosts"][:] = [h for h in D["hosts"] if h["id"] != number]
+
+    def issue(self, name, config):
+        SEEN.append(("POST", "/certificates"))
+        D["certs"].append({"id": 77, "nice_name": name, "domain_names": [name], "expires_on": "2099-01-01 00:00:00"})
+        return 77
+
+    def reload(self):
+        pass
+
+
 def start(handler):
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -137,18 +159,18 @@ def start(handler):
 def build(**changes):
     data = {**FRESH, **changes}
     _, services = overview.build(data["domain"], data["tunnels"], data["dns"], data["apps"], data["hosts"],
-                                 data["npm_address"])
+                                 data["proxy_address"])
     return {s["label"]: s for s in services}
 
 
 class OverviewTest(unittest.TestCase):
     def test_demo(self):
         s = build()
-        self.assertEqual([s["fotos"][k] for k in ("where", "npm", "tunnel", "dns", "lock")],
+        self.assertEqual([s["fotos"][k] for k in ("where", "rproxy", "tunnel", "dns", "lock")],
                          ["outside", "ok", "ok", "ok", "locked"])
         self.assertEqual(s["fotos"]["problems"], [])
         self.assertEqual(s["status"]["lock"], "none")
-        self.assertEqual((s["test"]["npm"], s["test"]["dns"]), ("bad", "bad"))
+        self.assertEqual((s["test"]["rproxy"], s["test"]["dns"]), ("bad", "bad"))
         self.assertEqual((s["server"]["where"], s["server"]["problems"]), ("home", []))
         self.assertEqual(s["oud"]["where"], "orphan")
 
@@ -160,7 +182,7 @@ class OverviewTest(unittest.TestCase):
         self.assertTrue(all(x["where"] == "unknown" and x["tunnel"] == "unknown" for x in s.values()))
         self.assertTrue(all(not x["problems"] for x in s.values()))
         s = build(hosts=None)
-        self.assertEqual(s["fotos"]["npm"], "unknown")
+        self.assertEqual(s["fotos"]["rproxy"], "unknown")
         s = build(dns=None)
         self.assertEqual((s["fotos"]["dns"], s["fotos"]["problems"]), ("unknown", []))
 
@@ -185,18 +207,158 @@ class OverviewTest(unittest.TestCase):
 
 
 class ConfigTest(unittest.TestCase):
-    def test_password_stays_with_its_address(self):
+    def test_settings_are_checked_and_private(self):
         with tempfile.TemporaryDirectory() as folder:
             c = Config(os.path.join(folder, "c.json"))
-            c.update({"npm_url": "10.0.0.2:81", "npm_email": "a@b.nl", "npm_password": "geheim123"})
-            self.assertNotIn("geheim123", json.dumps(c.public()))
-            c.update({"npm_password": ""})
-            self.assertEqual(c.get()["npm_password"], "geheim123")
-            c.update({"npm_url": "http://elders:81", "npm_password": ""})
-            self.assertEqual(c.get()["npm_password"], "")
+            c.update({"cf_token": "t" * 40, "server_ip": "10.0.0.2", "cert_email": "A@B.nl", "acme_staging": True})
+            self.assertNotIn("t" * 40, json.dumps(c.public()))
+            self.assertEqual((c.get()["cert_email"], c.get()["acme_staging"]), ("a@b.nl", True))
+            c.update({"cf_token": ""})
+            self.assertEqual(c.get()["cf_token"], "t" * 40)
             self.assertEqual(os.stat(c.path).st_mode & 0o777, 0o600)
+            for bad in ({"domain": "https://x.nl"}, {"server_ip": "a b; c"}, {"cert_email": "geen"},
+                        {"cf_token": "kort"}):
+                with self.assertRaises(ValueError):
+                    c.update(bad)
+
+
+class EngineTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.calls, self.ok = [], True
+        self.engine = engine_module.Engine(self.folder.name, run=self.fake_run)
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def fake_run(self, *args):
+        self.calls.append(args)
+        return self.ok, "proef"
+
+    def host(self, **changes):
+        return {"domain_names": ["app.voorbeeld.nl"], "forward_host": "192.0.2.5", "forward_port": 8080, **changes}
+
+    def files(self):
+        return self.engine.config(self.engine.hosts)
+
+    def test_creates_checks_and_saves(self):
+        number = self.engine.create_host(self.host(allow_websocket_upgrade=True))
+        self.assertEqual(self.calls[0], ("-t",))
+        text = self.files()[f"{number}.conf"]
+        self.assertIn("proxy_pass http://192.0.2.5:8080;", text)
+        self.assertIn("Upgrade $http_upgrade", text)
+        self.assertNotIn("listen 443", text)  # zonder certificaat alleen http
+        self.assertEqual(engine_module.Engine(self.folder.name, run=self.fake_run).hosts, self.engine.hosts)
+        self.assertEqual(self.engine.read()[0][0]["meta"], {"nginx_online": True})
+
+    def test_refused_config_changes_nothing(self):
+        self.engine.create_host(self.host())
+        before = json.dumps(self.engine.hosts)
+        self.ok = False
+        with self.assertRaises(ApiError):
+            self.engine.create_host(self.host(domain_names=["ander.voorbeeld.nl"]))
+        with self.assertRaises(ApiError):
+            self.engine.update_host(1, {"forward_port": 9000})
+        self.assertEqual(json.dumps(self.engine.hosts), before)
+        self.assertEqual(len(os.listdir(os.path.join(self.engine.root, "hosts"))), 1)
+
+    def test_input_cannot_inject_config(self):
+        for bad in ({"domain_names": ["a.nl; } server {"]}, {"domain_names": ["a.nl\nreturn 200"]},
+                    {"forward_host": "1.2.3.4;"}, {"forward_host": "a b"}, {"forward_port": "80"},
+                    {"forward_port": 0}, {"forward_scheme": "ftp"}, {"domain_names": []}):
+            with self.assertRaises(ValueError, msg=bad):
+                self.engine.create_host(self.host(**bad))
+        self.assertEqual(self.engine.hosts, [])
+        self.engine.create_host(self.host())
+        with self.assertRaises(ApiError):  # dezelfde naam twee keer
+            self.engine.create_host(self.host())
+
+    def test_https_only_with_an_existing_certificate(self):
+        number = certs_number("app.voorbeeld.nl")
+        live = os.path.join(self.folder.name, "letsencrypt", "live", "app.voorbeeld.nl")
+        os.makedirs(live)
+        self.engine.create_host(self.host(certificate_id=number, ssl_forced=True, http2_support=True))
+        self.assertNotIn("listen 443", self.files()["1.conf"])  # certificaat ontbreekt: geen kapotte config
+        for name in ("cert.pem", "fullchain.pem", "privkey.pem"):
+            open(os.path.join(live, name), "w").close()
+        text = self.files()["1.conf"]
+        self.assertIn("return 301 https://$host$request_uri;", text)
+        self.assertIn(f"ssl_certificate {live}/fullchain.pem;", text)
+
+    def test_a_stopped_nginx_is_reported(self):
+        class Dead:
+            def poll(self):
+                return 1
+        self.engine.create_host(self.host())
+        self.engine.process = Dead()
+        self.assertFalse(self.engine.healthy())
+        with self.assertRaisesRegex(ApiError, "80 en 443"):
+            self.engine.reload()
+
+    def test_disabled_and_deleted_hosts_leave_no_config(self):
+        number = self.engine.create_host(self.host(forward_scheme="https"))
+        self.assertIn("proxy_ssl_verify off;", self.files()[f"{number}.conf"])
+        self.engine.update_host(number, {"enabled": False})
+        self.assertEqual(self.files(), {})
+        self.engine.delete_host(number)
+        self.assertEqual(self.engine.hosts, [])
+        with self.assertRaises(ApiError):
+            self.engine.update_host(number, {"forward_port": 1})
+
+
+class ImporterTest(unittest.TestCase):
+    def database(self, folder):
+        path = os.path.join(folder, "database.sqlite")
+        db = sqlite3.connect(path)
+        db.execute("CREATE TABLE proxy_host (domain_names TEXT, forward_scheme TEXT, forward_host TEXT, forward_port INT, "
+                   "certificate_id INT, ssl_forced INT, http2_support INT, allow_websocket_upgrade INT, enabled INT, is_deleted INT)")
+        db.executemany("INSERT INTO proxy_host VALUES (?,?,?,?,?,?,?,?,?,?)", [
+            ('["oud.voorbeeld.nl","oud2.voorbeeld.nl"]', "https", "192.0.2.9", 8443, 3, 1, 1, 1, 1, 0),
+            ('["weg.voorbeeld.nl"]', "http", "192.0.2.9", 81, 0, 0, 0, 0, 1, 1),
+            ('["elders.example.com"]', "http", "192.0.2.9", 82, 0, 0, 0, 0, 1, 0),
+            ('["fotos.voorbeeld.nl"]', "http", "192.0.2.9", 83, 0, 0, 0, 0, 1, 0)])
+        db.commit(), db.close()
+        return path
+
+    def test_reads_only_live_hosts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.database(folder)
+            found = importer.read(path)
+            self.assertEqual([h["domain_names"][0] for h in found], ["oud.voorbeeld.nl", "elders.example.com", "fotos.voorbeeld.nl"])
+            self.assertEqual((found[0]["forward_scheme"], found[0]["had_certificate"], found[0]["ssl_forced"]), ("https", True, True))
+            self.assertTrue(importer.available(path))
             with self.assertRaises(ValueError):
-                c.update({"domain": "https://x.nl"})
+                importer.read(os.path.join(folder, "bestaat-niet.sqlite"))
+            db = sqlite3.connect(path)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM proxy_host").fetchone()[0], 4)
+            db.close()
+
+
+class DockerTest(unittest.TestCase):
+    RAW = [
+        {"Names": ["/fotos"], "Image": "photoprism:latest", "State": "running",
+         "Ports": [{"Type": "tcp", "PrivatePort": 2342, "PublicPort": 2342}, {"Type": "udp", "PrivatePort": 1}]},
+        {"Names": ["/gate"], "State": "running", "Ports": [{"Type": "tcp", "PrivatePort": 8080, "PublicPort": 8197}]},
+        {"Names": ["/oud"], "State": "exited", "Ports": [{"Type": "tcp", "PrivatePort": 80, "PublicPort": 81}]},
+        {"Names": ["/db"], "State": "running", "Ports": []},
+        {"Names": ["/intern"], "State": "running", "Ports": [{"Type": "tcp", "PrivatePort": 3000}],
+         "NetworkSettings": {"Networks": {"bridge": {"IPAddress": "172.17.0.9"}}}},
+    ]
+
+    def test_lists_running_containers_with_a_usable_address(self):
+        found = docker.containers(self.RAW, "192.0.2.5")
+        self.assertEqual([c["name"] for c in found], ["fotos", "intern"])
+        self.assertEqual(found[0]["ports"], [{"port": 2342, "private": 2342, "address": "192.0.2.5"}])
+        self.assertEqual(found[1]["ports"][0]["address"], "172.17.0.9")
+        self.assertEqual(docker.containers(None, "x"), [])
+        self.assertIsNone(docker.read("/bestaat/niet"))
+
+    def test_marks_containers_without_access(self):
+        found = docker.containers(self.RAW, "192.0.2.5")
+        hosts = [{"domain_names": ["foto.voorbeeld.nl"], "forward_host": "192.0.2.5", "forward_port": 2342}]
+        docker.coverage(found, hosts)
+        self.assertEqual([(c["name"], c["covered"]) for c in found], [("fotos", True), ("intern", False)])
+        self.assertEqual(found[0]["hosts"], ["foto.voorbeeld.nl"])
 
 
 class ServerTest(unittest.TestCase):
@@ -212,7 +374,7 @@ class ServerTest(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         self.fake, self.fake_url = start(Fake)
         self.old, clients.CF_API = clients.CF_API, self.fake_url
-        self.app = App(self.folder.name)
+        self.app = App(self.folder.name, FakeEngine())
         self.web, self.url = start(make_handler(self.app))
         self.cookie = ""
 
@@ -237,10 +399,9 @@ class ServerTest(unittest.TestCase):
     def configure(self):
         self.assertEqual(self.call("/api/setup", {"password": "proefwachtwoord"})[0], 200)
         status, public = self.call("/api/settings", {
-            "domain": demo.DOMAIN, "cf_token": "x" * 40, "npm_url": self.fake_url,
-            "npm_email": "gate@voorbeeld.nl", "npm_password": "npm-geheim"})
+            "domain": demo.DOMAIN, "cf_token": "x" * 40, "server_ip": "127.0.0.1",
+            "cert_email": "gate@voorbeeld.nl"})
         self.assertEqual(status, 200)
-        self.assertNotIn("npm-geheim", json.dumps(public))
         self.assertNotIn("x" * 40, json.dumps(public))
 
     def test_login_required_and_home_only(self):
@@ -259,7 +420,7 @@ class ServerTest(unittest.TestCase):
         status, result = self.call("/api/overview")
         self.assertEqual((status, result["errors"], result["complete"]), (200, [], True))
         self.assertEqual(len(result["services"]), 7)
-        self.assertEqual([p for m, p in SEEN if m != "GET"], ["/api/tokens"])
+        self.assertEqual([p for m, p in SEEN if m != "GET"], [])
 
     def test_missing_permission(self):
         self.configure()
@@ -296,7 +457,7 @@ class ActionTest(ServerTest):
         return [r.get("hostname") for r in D["tunnels"][0]["ingress"]]
 
     def writes(self):
-        return [(m, p) for m, p in SEEN if m != "GET" and p != "/api/tokens"]
+        return [(m, p) for m, p in SEEN if m != "GET" and True]
 
     def test_add(self):
         result = self.act("add", outside=True, name="nieuw", port="9000", host="", websockets=True)
@@ -308,6 +469,43 @@ class ActionTest(ServerTest):
         host = D["hosts"][-1]
         self.assertEqual((host["forward_host"], host["forward_port"], host["certificate_id"]), ("127.0.0.1", 9000, 1))
         self.assertEqual([m for m, _ in self.writes()], ["POST", "POST", "PUT"])
+
+    def test_add_requests_a_certificate_when_none_fits(self):
+        D["certs"].clear()
+        result = self.act("add", name="nieuw", port="9000", host="")
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(D["hosts"][-1]["certificate_id"], 77)
+        self.assertEqual([t["text"] for t in result["steps"]][:2],
+                         ["Certificaat aangevraagd bij Let's Encrypt", "Proxy host aangemaakt"])
+        self.assertFalse(self.act("add", name="bin", port="9000", certificate="99")["ok"])  # een gekozen certificaat blijft streng
+
+    def test_import_skips_what_exists_or_is_outside_the_domain(self):
+        with tempfile.TemporaryDirectory() as folder:
+            old, importer.PATH = importer.PATH, ImporterTest().database(folder)
+            try:
+                result = self.act("import_hosts")
+            finally:
+                importer.PATH = old
+        self.assertTrue(result["ok"], result)
+        texts = [t["text"] for t in result["steps"]]
+        self.assertIn("oud.voorbeeld.nl geïmporteerd", texts)
+        self.assertIn("oud2.voorbeeld.nl geïmporteerd", texts)
+        self.assertIn("fotos.voorbeeld.nl bestaat al in Gate.", texts)
+        self.assertIn(f"elders.example.com valt buiten {demo.DOMAIN}.", texts)
+        names = [h["domain_names"][0] for h in D["hosts"]]
+        self.assertEqual(names.count("oud.voorbeeld.nl"), 1)
+        self.assertEqual(self.call("/api/log")[1]["items"][0]["title"], "Hosts uit NPM geïmporteerd")
+
+    def test_containers_without_access_raise_a_warning(self):
+        self.call("/api/settings", {"demo": True})
+        result = self.call("/api/overview?refresh=1")[1]
+        self.assertEqual([c["name"] for c in result["containers"] if not c["covered"]], ["notities"])
+        self.assertIn("Draait zonder toegang. Er is geen reverse proxy ingesteld.", [a["text"] for a in result["attention"]])
+        self.call("/api/settings", {"ignored": ["notities"]})
+        result = self.call("/api/overview?refresh=1")[1]
+        self.assertNotIn("notities", [a["title"] for a in result["attention"]])
+        self.assertTrue(next(c for c in result["containers"] if c["name"] == "notities")["ignored"])
+        self.assertEqual(self.call("/api/settings", {"ignored": ["a b; rm"]})[0], 400)
 
     def test_add_rolls_back(self):
         FAIL.add(("PUT", "configurations"))
@@ -381,7 +579,7 @@ class ActionTest(ServerTest):
         D["dns"].append({"id": "mx", "type": "MX", "name": name, "content": "mail.example.com"})
         self.assertFalse(self.act("delete", host=name, confirm="fout")["ok"])
         self.assertEqual(self.writes(), [])
-        self.assertTrue(self.act("delete", host=name, confirm=name, delete_npm=True)["ok"])
+        self.assertTrue(self.act("delete", host=name, confirm=name, delete_proxy=True)["ok"])
         self.assertNotIn(name, self.routes())
         self.assertEqual([r["id"] for r in D["dns"] if r["name"] == name], ["mx"])
         self.assertFalse([h for h in D["hosts"] if name in h["domain_names"]])
@@ -389,7 +587,7 @@ class ActionTest(ServerTest):
     def test_delete_keeps_shared_host(self):
         name = f"fotos.{demo.DOMAIN}"
         D["hosts"][0]["domain_names"].append("ander.lan")
-        self.assertTrue(self.act("delete", host=name, confirm=name, delete_npm=True)["ok"])
+        self.assertTrue(self.act("delete", host=name, confirm=name, delete_proxy=True)["ok"])
         self.assertTrue([h for h in D["hosts"] if name in h["domain_names"]])
 
     def login(self, name, action="login", **body):
@@ -504,7 +702,7 @@ class ActionTest(ServerTest):
         self.assertEqual(self.writes(), [])
 
     def edit(self, name="fotos", **body):
-        fields = {"host": f"{name}.{demo.DOMAIN}", "port": "2342", "address": demo.NPM, "scheme": "http",
+        fields = {"host": f"{name}.{demo.DOMAIN}", "port": "2342", "address": demo.PROXY, "scheme": "http",
                   "websockets": True, "certificate": "", **body}
         return self.act("edit", **fields)
 
@@ -530,7 +728,6 @@ class ActionTest(ServerTest):
         before = copy.deepcopy(D["tunnels"][0]["ingress"])
         self.assertFalse(self.act("stop", confirm="nee")["ok"])
         self.assertEqual(self.writes(), [])
-        self.call("/api/settings", {"npm_url": "http://127.0.0.1:1", "npm_password": "x"})  # NPM plat
         result = self.act("stop", confirm="STOP")
         self.assertTrue(result["ok"], result)
         self.assertEqual(self.routes(), ["elders.example.com", None])
@@ -557,7 +754,7 @@ class ActionTest(ServerTest):
         self.assertNotIn(name, self.routes())  # los uitgezet blijft uit
 
     def test_check_and_log(self):
-        old, check.NPM_PORTS = check.NPM_PORTS, {"https": 1, "http": 1}
+        old, check.PROXY_PORTS = check.PROXY_PORTS, {"https": 1, "http": 1}
         try:
             D["hosts"][0].update(forward_host="127.0.0.1", forward_port=urlsplit(self.fake_url).port,
                                  forward_scheme="http")
@@ -570,14 +767,14 @@ class ActionTest(ServerTest):
             self.assertIn("geen DNS-record", text)
             self.assertEqual(self.writes(), [])
         finally:
-            check.NPM_PORTS = old
+            check.PROXY_PORTS = old
         self.assertEqual(self.call("/api/log")[1]["items"], [])
         self.act("revoke", email="jij@voorbeeld.nl")
         self.act("delete", host=f"fotos.{demo.DOMAIN}", confirm="fout")
         items = self.call("/api/log")[1]["items"]
         self.assertEqual([(i["title"], i["ok"]) for i in items],
                          [("Dienst verwijderd", False), ("Sessies ingetrokken", True)])
-        self.assertNotIn("npm-geheim", json.dumps(items))
+        self.assertNotIn("x" * 40, json.dumps(items))
 
     def test_stale_overview_returns_at_once_and_updates(self):
         collector = self.app.collector

@@ -1,4 +1,4 @@
-"""Wijzigingen in NPM, DNS en de tunnel. Elke actie leest eerst alles vers uit.
+"""Wijzigingen in de reverse proxy, DNS en de tunnel. Elke actie leest eerst alles vers uit.
 
 Volgorde: bij openzetten komt de tunnelroute als laatste, bij sluiten als eerste.
 """
@@ -6,16 +6,17 @@ import copy, ipaddress, json, logging, os, re, threading
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from . import check
+from . import check, importer, ports
 from .auth import write_private
-from .clients import ApiError, Cloudflare, Npm
+from .clients import ApiError, Cloudflare
 from .overview import best_match, certificates, in_domain, login_info, protection, usable_policy
 
 log = logging.getLogger("gate")
 TITLES = {"add": "Dienst toegevoegd", "edit": "Dienst bewerkt", "enable": "Externe toegang hervat",
           "disable": "Externe toegang gestopt", "delete": "Dienst verwijderd", "revoke": "Sessies ingetrokken",
           "login": "Toegang opgeslagen", "unlock": "Toegangscontrole verwijderd",
-          "stop": "Noodstop geactiveerd", "resume": "Alle externe toegang hervat", "check": None}
+          "stop": "Noodstop geactiveerd", "resume": "Alle externe toegang hervat", "check": None,
+          "import_hosts": "Hosts uit NPM geïmporteerd"}
 
 
 class Paused:
@@ -178,11 +179,11 @@ def change_login(run, cf, account, info, addresses, length):
 
 
 class World:
-    """Een verse momentopname van Cloudflare en NPM."""
-    def __init__(self, cfg, use_npm=True):
+    """Een verse momentopname van Cloudflare en de reverse proxy."""
+    def __init__(self, cfg, engine, use_proxy=True):
         if cfg["demo"]:
             raise Stop("In de demostand wordt niets gewijzigd.")
-        needed = ("domain", "cf_token", "npm_url", "npm_email", "npm_password") if use_npm else ("domain", "cf_token")
+        needed = ("domain", "cf_token", "server_ip") if use_proxy else ("domain", "cf_token")
         if not all(cfg[k] for k in needed):
             raise Stop("Vul eerst alle koppelingen in bij Instellingen.")
         self.domain = cfg["domain"]
@@ -190,10 +191,11 @@ class World:
         self.zone, self.account = self.cf.zone(self.domain)
         self.tunnels = self.cf.tunnels(self.account)
         self.dns = self.cf.dns_records(self.zone)
-        if use_npm:  # de noodknop moet ook werken als NPM plat ligt
-            self.npm_ip = urlsplit(cfg["npm_url"]).hostname
-            self.npm = Npm(cfg["npm_url"], cfg["npm_email"], cfg["npm_password"])
-            self.hosts, self.certs = self.npm.read()
+        self.config = cfg
+        if use_proxy:  # de noodknop moet ook werken als de reverse proxy plat ligt
+            self.proxy_ip = cfg["server_ip"]
+            self.engine = engine
+            self.hosts, self.certs = engine.read()
 
     def records(self, name):
         return [r for r in self.dns if r["name"].lower() == name]
@@ -282,8 +284,8 @@ class World:
 
 
 class Actions:
-    def __init__(self, config, paused, stops, journal):
-        self.config, self.paused, self.stops, self.journal = config, paused, stops, journal
+    def __init__(self, config, paused, stops, journal, engine):
+        self.config, self.paused, self.stops, self.journal, self.engine = config, paused, stops, journal, engine
         self.lock = threading.Lock()
         self.table = {name: self._wrap(getattr(self, name)) for name in tuple(TITLES)}
 
@@ -325,7 +327,7 @@ class Actions:
         return name
 
     def add(self, run, body):
-        world = World(self.config.get())
+        world = World(self.config.get(), self.engine)
         label = str(body.get("name") or "").strip().lower()
         if not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", label):
             raise Stop("Kies een naam met alleen letters, cijfers en streepjes, zonder punt.")
@@ -343,7 +345,7 @@ class Actions:
         port = str(body.get("port") or "").strip()
         if not port.isdecimal() or not 0 < int(port) < 65536:
             raise Stop("Vul de poort van de app in, bijvoorbeeld 8080.")
-        address = str(body.get("host") or "").strip() or world.npm_ip
+        address = str(body.get("host") or "").strip() or world.proxy_ip
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,253}", address):
             raise Stop("Vul bij het IP-adres alleen een adres of hostnaam in.")
         chosen = str(body.get("certificate") or "")
@@ -357,18 +359,25 @@ class Actions:
             fitting = [c for c in fitting if str(c["id"]) == chosen]
             if not fitting:
                 raise Stop(f"Het gekozen certificaat is niet geldig voor {name}.")
-        if secure and not fitting:
-            raise Stop(f"NPM heeft geen geldig certificaat voor {name}.")
-        number = max(fitting, key=lambda c: c["days"])["id"] if secure else 0
+        if secure and not fitting and chosen:
+            raise Stop(f"Het gekozen certificaat is niet geldig voor {name}.")
+        # Zonder passend certificaat vraagt Gate er later een aan (None), vlak voordat de host wordt gemaakt.
+        number = (max(fitting, key=lambda c: c["days"])["id"] if fitting else None) if secure else 0
         return {"domain_names": [name], "forward_scheme": "https" if body.get("scheme") == "https" else "http",
                 "forward_host": address, "forward_port": int(port), "certificate_id": number,
                 "ssl_forced": secure, "http2_support": secure,
                 "allow_websocket_upgrade": body.get("websockets") is True}
 
+    def _certify(self, run, world, host, name):
+        """Vraagt zo nodig een certificaat aan. Pas als alle controles geslaagd zijn."""
+        if host["certificate_id"] is None:
+            host["certificate_id"] = run.do("Certificaat aangevraagd bij Let's Encrypt",
+                                            lambda: world.engine.issue(name, world.config))
+
     def _add_home(self, run, body, world, name):
-        """Alleen een proxy host in NPM. In Cloudflare verandert niets."""
+        """Alleen een proxy host in Gate. In Cloudflare verandert niets."""
         if world.proxies(name):
-            raise Stop(f"{name} bestaat al in NPM.")
+            raise Stop(f"{name} bestaat al in Gate.")
         host = self._new_host(body, world, name)
         why = world.public_path(name)
         if why:
@@ -378,9 +387,10 @@ class Actions:
                 else:
                     raise Stop(f"{why} {name}. Er is niets gewijzigd.", needs_open=True)
             run.note(f"Let op: {why.lower()} deze naam, dus de dienst is mogelijk ook extern bereikbaar.")
-        run.do("Proxy host in NPM aangemaakt", lambda: world.npm.create_host(host), world.npm.delete_host)
+        self._certify(run, world, host, name)
+        run.do("Proxy host aangemaakt", lambda: world.engine.create_host(host), world.engine.delete_host)
         run.note(f"Werkt de naam intern nog niet? Laat {name} in je thuis-DNS (zoals AdGuard Home) "
-                 f"naar {world.npm_ip} wijzen.", "ok")
+                 f"naar {world.proxy_ip} wijzen.", "ok")
 
     def _add_outside(self, run, body, world, name):
         usable = [t for t in world.tunnels if t["ingress"] is not None]
@@ -392,7 +402,7 @@ class Actions:
         tunnel = best[0]
         existing = world.proxies(name)
         if existing and not existing[0].get("enabled"):
-            raise Stop("De proxy host in NPM staat uit. Schakel die daar eerst in.")
+            raise Stop("De proxy host staat uit. Schakel die eerst in.")
         host = None if existing else self._new_host(body, world, name)
         world.dns_plan(name, tunnel["id"])
         login = None
@@ -411,11 +421,11 @@ class Actions:
         else:
             world.require_lock(name, body.get("allow_open") is True)
 
-        # Neem de instellingen over van een bestaande route naar NPM.
-        like = [r for r in tunnel["ingress"] if urlsplit(r.get("service", "")).hostname == world.npm_ip
+        # Neem de instellingen over van een bestaande route naar Gate.
+        like = [r for r in tunnel["ingress"] if urlsplit(r.get("service", "")).hostname == world.proxy_ip
                 and urlsplit(r["service"]).scheme in ("http", "https") and not r.get("path")]
         like.sort(key=lambda r: urlsplit(r["service"]).scheme != "https")
-        service = like[0]["service"] if like else f"https://{world.npm_ip}:443"
+        service = like[0]["service"] if like else f"https://{world.proxy_ip}:{ports.HTTPS}"
         options = {k: v for k, v in ((like[0].get("originRequest") if like else None) or {}).items()
                    if k not in ("access", "originServerName", "httpHostHeader")}
         if service.startswith("https:") and not options.get("noTLSVerify"):
@@ -424,14 +434,15 @@ class Actions:
         if login:  # eerst het slot, daarna pas openzetten
             create_login(run, world.cf, world.account, name, *login)
         if host:
-            run.do("Proxy host in NPM aangemaakt", lambda: world.npm.create_host(host), world.npm.delete_host)
+            self._certify(run, world, host, name)
+            run.do("Proxy host aangemaakt", lambda: world.engine.create_host(host), world.engine.delete_host)
         else:
-            run.note("Proxy host in NPM bestond al", "ok")
+            run.note("Proxy host bestond al", "ok")
         world.add_dns(run, name, tunnel["id"])
         world.add_route(run, name, tunnel["id"], [{"hostname": name, "service": service, "originRequest": options}])
 
     def disable(self, run, body):
-        world = World(self.config.get())
+        world = World(self.config.get(), self.engine)
         name = self._name(world, body.get("host"))
         found = world.routed(name)
         if len(found) != 1:
@@ -446,7 +457,7 @@ class Actions:
             run.note("Let op: een wildcardroute houdt deze naam nog bereikbaar.")
 
     def enable(self, run, body):
-        world = World(self.config.get())
+        world = World(self.config.get(), self.engine)
         name = self._name(world, body.get("host"))
         saved = self.paused.get(name)
         if not saved:
@@ -473,7 +484,7 @@ class Actions:
         """Noodknop: haalt alle routes van dit domein uit de tunnels en bewaart ze."""
         if str(body.get("confirm") or "").strip().lower() != "stop":
             raise Stop("Typ stop ter bevestiging. Er is niets gewijzigd.")
-        world, failed = World(self.config.get(), use_npm=False), False
+        world, failed = World(self.config.get(), self.engine, use_proxy=False), False
         for tunnel in world.tunnels:
             if tunnel["ingress"] is None:
                 run.note(f"Tunnel {tunnel.get('name')} kan Gate niet wijzigen. Schakel die handmatig uit.", "failed")
@@ -507,7 +518,7 @@ class Actions:
             run.note("Er waren geen externe tunnelroutes.", "ok")
 
     def resume(self, run, body):
-        world = World(self.config.get(), use_npm=False)
+        world = World(self.config.get(), self.engine, use_proxy=False)
         names = sorted(self.stops.names())
         if not names:
             raise Stop("De noodstop heeft niets gestopt.")
@@ -542,7 +553,7 @@ class Actions:
 
     def edit(self, run, body):
         """Past alleen de gewijzigde velden van een proxy host aan."""
-        world = World(self.config.get())
+        world = World(self.config.get(), self.engine)
         name = self._name(world, body.get("host"))
         found = world.proxies(name)
         if len(found) != 1:
@@ -580,32 +591,73 @@ class Actions:
             return run.note("Er was niets te wijzigen.", "ok")
         old = {k: host.get(k) if k in ("forward_host", "forward_port", "forward_scheme")
                else (host.get(k) or 0) if k == "certificate_id" else bool(host.get(k)) for k in changed}
-        run.do("Proxy host in NPM aangepast", lambda: world.npm.update_host(host["id"], changed),
-               lambda _: world.npm.update_host(host["id"], old))
+        run.do("Proxy host aangepast", lambda: world.engine.update_host(host["id"], changed),
+               lambda _: world.engine.update_host(host["id"], old))
+
+    def import_hosts(self, run, body):
+        """Neemt de proxy hosts uit NPM over. Wat al bestaat of buiten je domein valt, slaat Gate over."""
+        world = World(self.config.get(), self.engine)
+        try:
+            found = importer.read()
+        except ValueError as e:
+            raise Stop(str(e)) from None
+        taken = {n for h in world.hosts for n in h["domain_names"]}
+        imported = 0
+        for old in found:
+            for name in old["domain_names"]:
+                if name in taken:
+                    run.note(f"{name} bestaat al in Gate.")
+                elif not in_domain(name, world.domain) or "*" in name:
+                    run.note(f"{name} valt buiten {world.domain}.")
+                else:
+                    imported += self._import_one(run, world, name, old)
+                    taken.add(name)
+        if not found:
+            raise Stop("De NPM-database bevat geen proxy hosts.")
+        if not imported:
+            raise Stop("Er is niets geïmporteerd.")
+
+    def _import_one(self, run, world, name, old):
+        secure = old["had_certificate"] or old["ssl_forced"]
+        fitting = [c for c in certificates(world.certs, [], world.domain) if c["days"] >= 0
+                   and any(d.lower() in (name, f"*.{world.domain}") for d in c["domains"])]
+        host = {"domain_names": [name], "forward_scheme": old["forward_scheme"], "forward_host": old["forward_host"],
+                "forward_port": old["forward_port"], "ssl_forced": old["ssl_forced"] and secure,
+                "http2_support": old["http2_support"] and secure, "enabled": old["enabled"],
+                "allow_websocket_upgrade": old["allow_websocket_upgrade"],
+                "certificate_id": (max(fitting, key=lambda c: c["days"])["id"] if fitting else None) if secure else 0}
+        try:
+            self._certify(Run(), world, host, name)
+            world.engine.create_host(host)
+        except (ApiError, ValueError) as e:
+            run.note(f"{name} niet geïmporteerd: {e}", "failed")
+            return 0
+        run.note(f"{name} geïmporteerd", "ok")
+        return 1
 
     def check(self, run, body):
         cfg = self.config.get()
         if cfg["demo"]:
             raise Stop("In de demostand valt niets te controleren.")
-        if not all(cfg[k] for k in ("domain", "cf_token", "npm_url", "npm_email", "npm_password")):
+        if not all(cfg[k] for k in ("domain", "cf_token", "server_ip")):
             raise Stop("Vul eerst alle koppelingen in bij Instellingen.")
         name = str(body.get("host") or "").strip().lower()
         if "*" in name or not in_domain(name, cfg["domain"]):
             raise Stop("Deze naam kan Gate niet controleren.")
-        hosts = Npm(cfg["npm_url"], cfg["npm_email"], cfg["npm_password"]).read()[0]
-        address = urlsplit(cfg["npm_url"]).hostname
+        hosts = self.engine.read()[0]
+        address = cfg["server_ip"]
         host = next((h for h in hosts if name in [d.lower() for d in h.get("domain_names") or []]), None)
         if host is None:
-            run.note("NPM heeft geen proxy host met precies deze naam.", "warn")
+            run.note("Gate heeft geen proxy host met precies deze naam.", "warn")
         elif not host.get("enabled"):
-            run.note("De proxy host staat uit in NPM.", "failed")
+            run.note("De proxy host staat uit.", "failed")
         else:
             check.check_app(run, host)
-            check.check_npm(run, host, address, name)
+            check.check_proxy(run, host, address, name)
         check.check_cloudflare(run, Cloudflare(cfg["cf_token"]), cfg["domain"], name, hosts, address)
 
     def delete(self, run, body):
-        world = World(self.config.get())
+        world = World(self.config.get(), self.engine)
         name = self._name(world, body.get("host"))
         if str(body.get("confirm") or "").strip().lower() != name:
             raise Stop("De getypte naam klopt niet. Er is niets verwijderd.")
@@ -620,11 +672,11 @@ class Actions:
                 run.do("DNS-record verwijderd", lambda: world.cf.delete_dns(world.zone, record["id"]))
             else:
                 run.note(f"{record.get('type')}-record gelaten: het wijst niet naar een tunnel.")
-        for host in world.proxies(name) if body.get("delete_npm") is True else []:
+        for host in world.proxies(name) if body.get("delete_proxy") is True else []:
             if len(host["domain_names"]) > 1:
-                run.note("Proxy host in NPM gelaten: hij hoort ook bij andere namen.")
+                run.note("Proxy host gelaten: hij hoort ook bij andere namen.")
             else:
-                run.do("Proxy host in NPM verwijderd", lambda: world.npm.delete_host(host["id"]))
+                run.do("Proxy host verwijderd", lambda: world.engine.delete_host(host["id"]))
         self.paused.set(name, None)
         self.stops.set(name, None)
         if not run.steps:

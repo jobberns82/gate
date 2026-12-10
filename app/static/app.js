@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
-let data = null, filter = "all", timer = null;
+let data = null, filter = "all", timer = null, ignored = [];
 
-// Alles via textContent: namen uit Cloudflare en NPM worden nooit als HTML gelezen.
+// Alles via textContent: namen uit Cloudflare en Docker worden nooit als HTML gelezen.
 function el(tag, className, ...children) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -67,6 +67,8 @@ function render() {
   $("attention").replaceChildren(...(data.attention.length
     ? data.attention.map((a) => row(a.level, a.title, a.text))
     : [empty(data.complete ? "Geen meldingen." : "Status nog niet beschikbaar.")]));
+  renderContainers();
+  $("importCard").hidden = !data.import_available;
   $("tunnels").replaceChildren(...(data.tunnels.length ? data.tunnels.map((t) => row(t.state, t.name,
     t.label + (t.since ? ` sinds ${when(t.since)}` : ""), t.connections ? `${t.connections} verbindingen` : ""))
     : [empty(known.tunnels ? "Geen tunnel gevonden." : "Niet beschikbaar.")]));
@@ -87,10 +89,38 @@ function render() {
   renderServices();
 }
 
+// Containers die draaien: met of zonder toegang. Zonder toegang staat bovenaan, met één knop om dat te regelen.
+function renderContainers() {
+  const found = data.containers;
+  if (found === null) return $("containers").replaceChildren(empty("Docker is niet bereikbaar. Koppel /var/run/docker.sock."));
+  if (!found.length) return $("containers").replaceChildren(empty("Geen containers met een poort gevonden."));
+  const rank = (c) => (c.covered ? 2 : c.ignored ? 1 : 0);
+  const rows = [...found].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => {
+    const state = c.covered ? "ok" : c.ignored ? "grey" : "warn";
+    const text = c.covered ? c.hosts.join(", ") : c.ignored ? "Geen toegang nodig" : "Geen toegang ingesteld";
+    const buttons = [];
+    if (!c.covered && !data.demo && data.complete) {
+      buttons.push(button("Toegang instellen", "secondary small", () => askAdd(null, c)));
+    }
+    if (!c.covered) {
+      buttons.push(button(c.ignored ? "Weer melden" : "Niet nodig", "secondary small", () => ignore(c.name, !c.ignored)));
+    }
+    return el("div", `row ${state}`, el("i"), el("div", "grow", el("b", "", c.name), el("span", "", text)),
+      buttons.length ? el("div", "buttons", ...buttons) : null);
+  });
+  $("containers").replaceChildren(...rows);
+}
+
+async function ignore(name, on) {
+  const next = on ? [...new Set([...ignored, name])] : ignored.filter((n) => n !== name);
+  try { fill(await api("/api/settings", { ignored: next })); await load(true); }
+  catch (e) { $("messages").replaceChildren(el("div", "card message", e.message)); }
+}
+
 const CHIPS = { ok: "in orde", bad: "fout", none: "niet aanwezig", skip: "niet van toepassing", unknown: "onbekend" };
 const WHERE = { off: "Extern gestopt", outside: "Extern", home: "Intern", orphan: "Verweesd", unknown: "Onbekend" };
-// Waar een dienst in de lijst hoort: extern gestopt maar nog in NPM betekent gewoon intern.
-const place = (s) => (s.where === "off" && s.npm === "ok" ? "home" : s.where);
+// Waar een dienst in de lijst hoort: extern gestopt maar nog als proxy host aanwezig betekent gewoon intern.
+const place = (s) => (s.where === "off" && s.rproxy === "ok" ? "home" : s.where);
 const LOCKS = { locked: "Beveiligd", none: "Onbeveiligd", open: "Openbaar", partly: "Deels openbaar", unknown: "Beveiliging onbekend" };
 
 function button(text, className, onClick) {
@@ -154,7 +184,7 @@ function ask({ title, text, ok, path, body, fields = [], confirm = "" }) {
   $("dialogOk").disabled = false;
   $("dialogCancel").textContent = "Annuleren";
   $("addFields").hidden = !fields.includes("add");
-  $("npmField").hidden = !fields.includes("npm");
+  $("proxyField").hidden = !fields.includes("rproxy");
   $("loginFields").hidden = !fields.includes("login") && !fields.includes("add");
   $("ownField").hidden = true;
   $("dialogRemove").hidden = true;
@@ -200,7 +230,7 @@ const fitting = (name) => data.certificates.filter((c) => c.days >= 0
 function askEdit(s) {
   const proxy = s.proxy;
   ask({ title: `${s.label} bewerken`, ok: "Opslaan", path: "edit", fields: ["add"],
-    text: "Alleen de proxy host in NPM wordt aangepast. Tunnel, DNS en toegang blijven ongewijzigd.",
+    text: "Alleen de proxy host wordt aangepast. Tunnel, DNS en toegang blijven ongewijzigd.",
     body: (f) => ({ host: s.host, port: f.port.value, address: f.host.value, scheme: f.scheme.value,
       websockets: f.websockets.checked, certificate: f.certificate.value, shared_ok: f.shared_ok.checked }) });
   const form = $("dialogForm");
@@ -242,14 +272,14 @@ async function loadLog() {
   } catch (e) { $("logList").replaceChildren(empty(e.message)); }
 }
 
-function askAdd(service) {
+function askAdd(service, container) {
   ask({ title: service ? "Externe toegang inschakelen" : "Dienst toevoegen", text: "", ok: service ? "Inschakelen" : "Toevoegen", path: "add", fields: ["add"],
     body: (f) => ({ outside: f.outside.checked, name: f.elements.name.value, port: f.port.value, scheme: f.scheme.value, host: f.host.value,
       websockets: f.websockets.checked, certificate: f.certificate.value, policy: f.policy.value,
       emails: f.policy.value ? "" : f.emails.value, duration: f.duration.value }) });
   const form = $("dialogForm");
   $("suffix").textContent = `.${data.domain}`;
-  form.host.value = data.npm_address || "";
+  form.host.value = data.proxy_address || "";
   const certificates = () => {
     const options = [["", "Automatisch (aanbevolen)"],
       ...fitting(`${form.elements.name.value.trim().toLowerCase()}.${data.domain}`)];
@@ -263,8 +293,8 @@ function askAdd(service) {
     $("loginFields").hidden = !outside;
     $("openField").hidden = true;
     form.allow_open.checked = false;
-    $("dialogText").textContent = outside ? "Gate configureert NPM, DNS en de tunnelroute. De dienst wordt extern bereikbaar."
-      : "Intern: alleen een proxy host in NPM. Cloudflare blijft ongewijzigd.";
+    $("dialogText").textContent = outside ? "Gate maakt de proxy host, het certificaat, het DNS-record en de tunnelroute. De dienst wordt extern bereikbaar."
+      : "Intern: alleen een proxy host met certificaat. Cloudflare blijft ongewijzigd.";
   };
   $("outsideField").hidden = Boolean(service);
   form.outside.checked = Boolean(service);
@@ -276,6 +306,12 @@ function askAdd(service) {
     form.elements.name.value = service.label;
     const [host, port] = service.forward.split(":");
     form.host.value = host; form.port.value = port || "";
+  }
+  if (container) {  // één klik: naam, adres en poort komen uit Docker
+    const first = container.ports[0];
+    form.elements.name.value = container.name.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
+    form.host.value = first.address || ""; form.port.value = first.port;
+    certificates();
   }
 }
 
@@ -324,14 +360,14 @@ const askUnlock = (s) => ask({ title: `Toegangscontrole van ${s.label} verwijder
   text: "Daarna geldt alleen een eventuele algemene toegangscontrole. Zonder die controle is de dienst bij externe publicatie openbaar." });
 
 const askDisable = (s) => ask({ title: `Externe toegang tot ${s.label} stoppen`, ok: "Stoppen", path: "disable",
-  text: `De tunnelroute wordt verwijderd en ${s.host} is niet meer extern bereikbaar. Intern blijft de dienst werken. NPM en DNS blijven behouden.`,
+  text: `De tunnelroute wordt verwijderd en ${s.host} is niet meer extern bereikbaar. Intern blijft de dienst werken. De proxy host en DNS blijven behouden.`,
   body: () => ({ host: s.host }) });
 const askEnable = (s) => ask({ title: `Externe toegang tot ${s.label} hervatten`, ok: "Hervatten", path: "enable",
   text: `De tunnelroute wordt hersteld en ${s.host} is weer extern bereikbaar.`, body: () => ({ host: s.host }) });
 const askDelete = (s) => ask({ title: `${s.label} verwijderen`, ok: "Verwijderen", path: "delete", confirm: s.host,
-  fields: s.npm === "none" || s.npm === "skip" ? [] : ["npm"],
+  fields: s.rproxy === "none" || s.rproxy === "skip" ? [] : ["rproxy"],
   text: "De tunnelroute en het bijbehorende DNS-record worden verwijderd. Dit kan niet ongedaan worden gemaakt.",
-  body: (f) => ({ host: s.host, confirm: f.confirm.value, delete_npm: f.delete_npm.checked }) });
+  body: (f) => ({ host: s.host, confirm: f.confirm.value, delete_proxy: f.delete_proxy.checked }) });
 
 const MARKS = { ok: "ok", failed: "bad", undone: "warn", skipped: "warn", warn: "note" };
 
@@ -368,12 +404,12 @@ function serviceCard(s) {
   const level = s.problems.some((p) => p.level === "bad") ? "bad" : s.problems.length ? "warn" : "ok";
   const link = el("a", "", s.host);
   if (!s.host.includes("*")) { link.href = `https://${encodeURI(s.host)}`; link.target = "_blank"; link.rel = "noopener noreferrer"; }
-  const chips = el("div", "chips", ...["npm", "tunnel", "dns"].map((key) => {
-    const chip = el("span", `chip ${s[key]}`, { npm: "NPM", tunnel: "Tunnel", dns: "DNS" }[key]);
+  const chips = el("div", "chips", ...["rproxy", "tunnel", "dns"].map((key) => {
+    const chip = el("span", `chip ${s[key]}`, { rproxy: "Proxy", tunnel: "Tunnel", dns: "DNS" }[key]);
     chip.title = CHIPS[s[key]]; chip.setAttribute("aria-label", `${key}: ${CHIPS[s[key]]}`);
     return chip;
   }));
-  const wrong = ["npm", "tunnel", "dns"].some((key) => s[key] === "bad" || s[key] === "unknown");
+  const wrong = ["rproxy", "tunnel", "dns"].some((key) => s[key] === "bad" || s[key] === "unknown");
   const details = el("div", "details", link,
     ...(s.websockets ? [el("p", "meta", "Websockets aan")] : []),
     ...(wrong ? [] : [chips]), ...[actionsFor(s)].filter(Boolean));
@@ -387,7 +423,7 @@ function serviceCard(s) {
   // Smal scherm: tweede regel. Breed scherm: kolommen naast de naam.
   const summary = el("p", "summary", el("span", "address", link.cloneNode(true)),
     el("span", "security", s.lock ? LOCKS[s.lock] : ""),
-    el("span", "forward", s.forward ? `→ ${s.forward}` : s.npm === "ok" ? "" : "Geen proxy host"));
+    el("span", "forward", s.forward ? `→ ${s.forward}` : s.rproxy === "ok" ? "" : "Geen proxy host"));
   summary.addEventListener("click", (e) => { if (!e.target.closest("a")) toggle.click(); });
   return el("article", `card service ${level}`,
     el("div", "service-head", toggle, ...[rowIcons(s)].filter(Boolean)), summary,
@@ -427,9 +463,11 @@ function setFilter(value) {
 
 function fill(settings) {
   const form = $("form");
-  for (const name of ["domain", "npm_url", "npm_email"]) form[name].value = settings[name];
+  for (const name of ["domain", "server_ip", "cert_email"]) form[name].value = settings[name];
   form.demo.checked = settings.demo;
-  for (const name of ["cf_token", "npm_password"]) {
+  form.acme_staging.checked = settings.acme_staging;
+  ignored = settings.ignored || [];
+  for (const name of ["cf_token"]) {
     form[name].value = "";
     form[name].placeholder = settings[`${name}_set`] ? "Opgeslagen (leeg laten om te houden)" : "Nog niet ingevuld";
   }
@@ -467,6 +505,8 @@ document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click
 document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => setFilter(b.dataset.filter)));
 document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { setFilter(b.dataset.go); show("services"); }));
 $("search").addEventListener("input", renderServices);
+$("importButton").addEventListener("click", () => ask({ title: "Proxy hosts importeren", ok: "Importeren", path: "import_hosts",
+  body: () => ({}), text: "Gate leest de proxy hosts uit NPM en maakt ze hier aan. Certificaten worden zo nodig opnieuw aangevraagd, dat kan even duren. NPM blijft ongewijzigd." }));
 $("refresh").addEventListener("click", () => load(true));
 $("menu").addEventListener("click", () => {
   $("menu").setAttribute("aria-expanded", document.querySelector("header").classList.toggle("open"));
@@ -484,8 +524,8 @@ $("loginForm").addEventListener("submit", async (event) => {
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target, state = $("saved");
-  const body = { demo: form.demo.checked };
-  for (const name of ["domain", "cf_token", "npm_url", "npm_email", "npm_password"]) body[name] = form[name].value;
+  const body = { demo: form.demo.checked, acme_staging: form.acme_staging.checked };
+  for (const name of ["domain", "cf_token", "server_ip", "cert_email"]) body[name] = form[name].value;
   state.className = ""; state.textContent = "Opslaan en uitlezen…";
   try {
     fill(await api("/api/settings", body));

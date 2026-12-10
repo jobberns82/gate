@@ -1,5 +1,5 @@
 """Kleine webserver zonder externe pakketten."""
-import threading, ipaddress, json, logging, os
+import threading, ipaddress, json, logging, os, time
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -8,6 +8,7 @@ from .actions import Actions, Paused
 from .auth import Auth, SESSION_SECONDS
 from .collect import Collector
 from .config import Config
+from .engine import Engine
 from .journal import Journal
 from .notify import Notifier
 from .push import Push
@@ -27,15 +28,16 @@ FILES = {"/": "index.html", **{f"/{n}": n for n in (
 
 
 class App:
-    def __init__(self, data_dir):
+    def __init__(self, data_dir, engine=None):
         os.makedirs(data_dir, exist_ok=True)
         self.config = Config(os.path.join(data_dir, "config.json"))
         self.auth = Auth(os.path.join(data_dir, "auth.json"))
         paused = Paused(os.path.join(data_dir, "uitgezet.json"))
         stops = Paused(os.path.join(data_dir, "noodstop.json"))
         self.journal = Journal(os.path.join(data_dir, "logboek.json"))
-        self.collector = Collector(self.config, paused, stops)
-        self.actions = Actions(self.config, paused, stops, self.journal)
+        self.engine = engine or Engine(data_dir)
+        self.collector = Collector(self.config, paused, stops, self.engine)
+        self.actions = Actions(self.config, paused, stops, self.journal, self.engine)
         self.push = Push(os.path.join(data_dir, "push.json"))
         self.notifier = Notifier(os.path.join(data_dir, "meldingen.json"), self.config, self.collector, self.push)
 
@@ -204,10 +206,24 @@ def make_handler(app):
     return Handler
 
 
+def renew_loop(app):
+    """Eén keer per dag controleren of certificaten vernieuwd moeten worden."""
+    while True:
+        try:
+            if app.engine.certs.renew(app.config.get()):
+                app.engine.reload()
+                log.info("Certificaten vernieuwd")
+        except Exception:
+            log.exception("Certificaten vernieuwen mislukt")
+        time.sleep(86400)
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     app = App(os.environ.get("DATA_DIR", "/data"))
+    app.engine.start()
     threading.Thread(target=app.notifier.run, daemon=True).start()
+    threading.Thread(target=renew_loop, args=(app,), daemon=True).start()
     port = int(os.environ.get("PORT", 8080))
     log.info("Gate draait op poort %s", port)
     ThreadingHTTPServer(("0.0.0.0", port), make_handler(app)).serve_forever()

@@ -1,2 +1,5 @@
-# Alleen nodig voor het versleutelen van meldingen.
+# cryptography: pushmeldingen en het lezen van certificaten.
+# certbot met de Cloudflare-plug-in: certificaten aanvragen en vernieuwen via de DNS-controle.
 cryptography>=43,<51
+certbot>=3,<6
+certbot-dns-cloudflare>=3,<6

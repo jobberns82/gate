@@ -1,11 +1,11 @@
 """Controleert één dienst en vertaalt de uitkomst. Leest alleen, wijzigt niets."""
 import http.client, socket, ssl
 
-from . import overview
+from . import overview, ports
 from .clients import ApiError
 
 TIMEOUT = 6
-NPM_PORTS = {"https": 443, "http": 80}
+PROXY_PORTS = {"https": ports.HTTPS, "http": ports.HTTP}
 
 
 def probe(scheme, address, port, name=None, verify=False):
@@ -57,31 +57,31 @@ def check_app(run, host):
     run.note(text, state)
 
 
-def check_npm(run, host, npm_address, name):
+def check_proxy(run, host, proxy_address, name):
     scheme = "https" if host.get("certificate_id") else "http"
-    port = NPM_PORTS[scheme]
+    port = PROXY_PORTS[scheme]
     try:
         try:
-            status = probe(scheme, npm_address, port, name, verify=True)
+            status = probe(scheme, proxy_address, port, name, verify=True)
         except ssl.SSLCertVerificationError:
-            run.note("Het certificaat dat NPM voor deze naam geeft, wordt niet vertrouwd.", "failed")
-            status = probe(scheme, npm_address, port, name)
+            run.note("Het certificaat dat Gate voor deze naam geeft, wordt niet vertrouwd.", "failed")
+            status = probe(scheme, proxy_address, port, name)
         if status in (502, 503, 504):
-            run.note(f"NPM kan de app niet bereiken (code {status}). Controleer poort, IP-adres en http of https.",
+            run.note(f"Gate kan de app niet bereiken (code {status}). Controleer poort, IP-adres en http of https.",
                      "failed")
         else:
-            run.note(*reversed(verdict(status, "De weg via NPM")))
+            run.note(*reversed(verdict(status, "De weg via Gate")))
     except (OSError, ValueError, http.client.HTTPException) as e:
-        state, text = failure(e, f"NPM ({npm_address}:{port})")
+        state, text = failure(e, f"Gate ({proxy_address}:{port})")
         run.note(text, state)
 
 
-def check_cloudflare(run, cf, domain, name, hosts, npm_address):
+def check_cloudflare(run, cf, domain, name, hosts, proxy_address):
     try:
         zone, account = cf.zone(domain)
         tunnels = cf.tunnels(account)
         _, services = overview.build(domain, tunnels, cf.dns_records(zone), cf.access_apps(account), hosts,
-                                     npm_address)
+                                     proxy_address)
     except ApiError as e:
         return run.note(str(e), "warn")
     service = next((s for s in services if s["host"] == name), None)

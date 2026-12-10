@@ -1,5 +1,20 @@
 # Wijzigingen
 
+## 1.0.0 (2026-12-10)
+
+Gate is nu zelf de reverse proxy en vervangt Nginx Proxy Manager. Gate gebruikt Nginx als motor.
+
+- Eigen reverse proxy: proxy hosts aanmaken, bewerken en verwijderen. Gate schrijft de Nginx-config, controleert
+  die met `nginx -t` en zet bij een fout de vorige werkende config terug
+- Certificaten via Let's Encrypt met de DNS-controle van Cloudflare (certbot), automatisch vernieuwd. Geen open poort nodig
+- Containers uit Docker kiezen in plaats van een adres typen. Containers zonder toegang geven een melding,
+  met één knop om toegang in te stellen en een knop "Niet nodig"
+- Hosts importeren uit de database van NPM (alleen lezen)
+- Testopstelling naast een andere reverse proxy via GATE_HTTP_PORT en GATE_HTTPS_PORT
+- Nieuw logo (hangslot met poort) en nieuwe huisstijl
+- Verwijderd: koppeling met de NPM-API en de instellingen voor een NPM-account
+- De demostand toont ook containers
+
 ## 0.7.0 (2026-11-30)
 
 - Een dienst waarvan de externe toegang is gestopt, staat weer bij Intern
