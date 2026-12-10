@@ -238,16 +238,14 @@ class Engine:
         if not (domain and config.get("cf_token") and config.get("cert_email")):
             return []
         with self.lock:
-            single = {}
-            for host in self.hosts:
-                path = self.certs.path(host["certificate_id"]) if host["certificate_id"] else None
-                lineage = os.path.basename(path) if path else None
-                if lineage and lineage != domain and wildcard_covers(lineage, domain) \
-                        and all(wildcard_covers(n, domain) for n in host["domain_names"]):
-                    single.setdefault(lineage, []).append(host["id"])
+            single = self._single(domain)
+        if not single:
+            return []
+        number = self.certs.issue(domain, config)  # kan een minuut duren: dus niet met de slot vast
+        with self.lock:
+            single = self._single(domain)  # intussen kan er iets veranderd zijn
             if not single:
                 return []
-            number = self.certs.issue(domain, config)
             moved = {i for ids in single.values() for i in ids}
             self._apply([dict(h, certificate_id=number) if h["id"] in moved else h for h in self.hosts])
             used = {os.path.basename(self.certs.path(h["certificate_id"]) or "") for h in self.hosts}
@@ -255,6 +253,17 @@ class Engine:
                 if lineage not in used:
                     self.certs.delete(lineage)
             return sorted(single)
+
+    def _single(self, domain):
+        """Per certificaat de hosts in het domein die een eigen certificaat hebben (en dus kunnen samenvoegen)."""
+        single = {}
+        for host in self.hosts:
+            path = self.certs.path(host["certificate_id"]) if host["certificate_id"] else None
+            lineage = os.path.basename(path) if path else None
+            if lineage and lineage != domain and wildcard_covers(lineage, domain) \
+                    and all(wildcard_covers(n, domain) for n in host["domain_names"]):
+                single.setdefault(lineage, []).append(host["id"])
+        return single
 
     def issue(self, name, config):
         """Vraagt een certificaat aan voor één naam. Geeft het nummer van het certificaat."""

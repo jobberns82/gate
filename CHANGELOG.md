@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 1.1.1 (2026-12-10)
+
+- Het overzicht bleef leeg zolang Gate een wildcardcertificaat aanvroeg (ongeveer een minuut). Gate houdt de
+  proxy hosts daarvoor niet meer vast, dus alles blijft tijdens het aanvragen bereikbaar en bewerkbaar
+
 ## 1.1.0 (2026-12-10)
 
 - Eén wildcardcertificaat (het domein en `*.domein`) voor alle hosts in je domein, in plaats van een certificaat per
