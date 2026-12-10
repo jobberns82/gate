@@ -1,5 +1,5 @@
 (() => {
-  const read = () => { try { return localStorage.getItem("gate_thema") || "auto"; } catch { return "auto"; } };
+  const read = () => { try { return localStorage.getItem("gate_thema") || "dark"; } catch { return "dark"; } };
   const apply = (value) => {
     if (value === "auto") document.documentElement.removeAttribute("data-theme");
     else document.documentElement.setAttribute("data-theme", value);

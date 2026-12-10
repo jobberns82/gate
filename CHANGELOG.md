@@ -1,5 +1,13 @@
 # Wijzigingen
 
+## 1.3.0 (2026-12-10)
+
+- Zakelijker en compacter: de diensten staan in één tabel met kolomkoppen (Dienst, Adres, Beveiliging, Doel)
+  in plaats van elke dienst in een eigen blok. Kleinere afstanden en kleinere tegels op het overzicht
+- Strakkere hoeken
+- Standaard donkergrijs (niet langer blauwzwart) en Gate start standaard in de donkere weergave.
+  Auto en licht blijven te kiezen rechtsonder
+
 ## 1.2.0 (2026-12-10)
 
 - De containerlijst staat niet meer standaard op het overzicht. Bij Dienst toevoegen kies je een container uit een
