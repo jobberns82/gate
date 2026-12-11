@@ -53,18 +53,15 @@ function render() {
   $("messages").replaceChildren(...messages);
   hero();
   const known = data.known;
+  $("countAll").textContent = data.services.length;
   $("countOutside").textContent = count(known.tunnels, data.services.filter((s) => s.where === "outside"));
   $("countHome").textContent = count(known.tunnels && known.hosts, data.services.filter((s) => place(s) === "home"));
-  $("countAttention").textContent = data.attention.length || data.complete ? String(data.attention.length) : "–";
-  for (const [id, one, many] of [["countOutside", "dienst", "diensten"], ["countHome", "dienst", "diensten"], ["countAttention", "melding", "meldingen"]]) {
-    $(id).nextElementSibling.textContent = $(id).textContent === "1" ? one : many;
-  }
-  const cert = data.certificates.find((c) => c.in_use);
-  $("certDays").textContent = cert ? `${Math.max(cert.days, 0)} d` : "–";
-  $("certText").textContent = cert ? (cert.days < 0 ? "verlopen" : "nog geldig") : "";
-
-  $("attention").replaceChildren(...(data.attention.length ? data.attention.map(attentionRow)
-    : [empty(data.complete ? "Geen meldingen." : "Status nog niet beschikbaar.")]));
+  $("countAttention").textContent = data.complete || data.services.some((s) => s.problems.length) ? String(data.services.filter((s) => s.problems.length).length) : "–";
+  // Een melding over een dienst staat al in de lijst zelf. Hier alleen wat niet bij een regel hoort.
+  const rows = new Set(data.services.map((s) => s.host));
+  const loose = data.attention.filter((a) => !rows.has(a.title));
+  $("attentionBlock").hidden = !loose.length;
+  $("attention").replaceChildren(...loose.map(attentionRow));
   $("tunnels").replaceChildren(...(data.tunnels.length ? data.tunnels.map((t) => row(t.state, t.name,
     t.label + (t.since ? ` sinds ${when(t.since)}` : ""), t.connections ? `${t.connections} verbindingen` : ""))
     : [empty(known.tunnels ? "Geen tunnel gevonden." : "Niet beschikbaar.")]));
@@ -552,7 +549,6 @@ async function start() {
 
 document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
 document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => setFilter(b.dataset.filter)));
-document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { setFilter(b.dataset.go); show("services"); }));
 $("search").addEventListener("input", renderServices);
 $("refresh").addEventListener("click", () => load(true));
 $("menu").addEventListener("click", () => {

@@ -1,5 +1,12 @@
 # Wijzigingen
 
+## 1.7.0 (2026-12-11)
+
+- Overzicht en Diensten zijn één pagina: statusbalk, meldingen die niet bij een dienst horen, filters met aantallen, zoekbalk en de tabel met diensten
+- De vier blokken met aantallen zijn weg, de aantallen staan in de filters
+- Tunnel en certificaten staan bij Instellingen. Een probleem daarmee komt nog steeds als melding op het Overzicht
+- Nieuwe kleur: een middenblauw accent, met bijpassend logo, favicon, apple-touch-icon en manifest-pictogram
+
 ## 1.6.1 (2026-12-11)
 
 - Nieuwe kleurstelling in blauwgrijs: accentkleur, logo, favicon, apple-touch-icon en het pictogram voor de manifest
