@@ -2,7 +2,7 @@
 import logging, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import demo, docker, importer, overview
+from . import docker, overview
 from .clients import ApiError, Cloudflare
 
 log = logging.getLogger("gate")
@@ -10,8 +10,9 @@ CACHE_SECONDS, FRESH_SECONDS = 60, 5
 
 
 class Collector:
-    def __init__(self, config, paused, stops, engine):
-        self.config, self.paused, self.stops, self.engine = config, paused, stops, engine
+    def __init__(self, config, paused, stops, engine, source=None):
+        # source: voor tests, levert de gegevens zonder Cloudflare
+        self.config, self.paused, self.stops, self.engine, self.source = config, paused, stops, engine, source
         self.lock, self.busy = threading.Lock(), threading.Lock()
         self.cache, self.generation = None, 0
 
@@ -60,8 +61,8 @@ class Collector:
             return None
 
         missing = []
-        if cfg["demo"]:
-            data = demo.data()
+        if self.source:
+            data = self.source()
         else:
             data = dict.fromkeys(("tunnels", "dns", "apps", "hosts", "certs", "logins", "policies"))
             data["domain"] = cfg["domain"]
@@ -95,7 +96,7 @@ class Collector:
         def process():
             tunnels, services = overview.build(data["domain"], data["tunnels"], data["dns"], data["apps"],
                                                data["hosts"], data["proxy_address"],
-                                               () if cfg["demo"] else self.paused.names() | self.stops.names()) \
+                                               self.paused.names() | self.stops.names()) \
                 if data["domain"] else ([], [])
             certs = overview.certificates(data["certs"], data["hosts"], data["domain"])
             return {"tunnels": tunnels, "services": services, "certificates": certs,
@@ -110,11 +111,10 @@ class Collector:
             if data.get("containers") is not None else None
         for container in result["containers"] or []:
             container["ignored"] = container["name"] in cfg["ignored"]
-            if not container["covered"] and not container["ignored"] and (cfg["server_ip"] or cfg["demo"]):
+            if not container["covered"] and not container["ignored"] and cfg["server_ip"]:
                 result["attention"].append({"level": "warn", "title": container["name"], "container": container["name"],
                                             "text": "Draait zonder toegang. Er is geen reverse proxy ingesteld."})
-        result["import_available"] = (not cfg["demo"]) and importer.available()
-        result["stopped"] = 0 if cfg["demo"] else len(self.stops.names())
-        return {**result, "domain": data["domain"], "proxy_address": data["proxy_address"], "demo": cfg["demo"], "missing": missing, "errors": sorted(set(errors)), "complete": complete,
+        result["stopped"] = len(self.stops.names())
+        return {**result, "domain": data["domain"], "proxy_address": data["proxy_address"], "missing": missing, "errors": sorted(set(errors)), "complete": complete,
                 "known": {k: data[k] is not None for k in ("tunnels", "dns", "apps", "hosts", "certs", "logins")},
                 "time": time.time()}

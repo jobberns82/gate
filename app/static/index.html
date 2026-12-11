@@ -14,7 +14,7 @@
 </head>
 <body>
 <header>
-  <div class="title"><img src="/logo.svg" alt=""><h1>Ga<span>te</span></h1><span id="badge" class="badge" hidden>Demo</span></div>
+  <div class="title"><img src="/logo.svg" alt=""><h1>Ga<span>te</span></h1></div>
   <nav id="tabs" hidden>
     <button data-tab="home" class="active">Overzicht</button>
     <button data-tab="services">Diensten</button>
@@ -31,6 +31,7 @@
 </header>
 
 <section id="login" class="card" hidden>
+  <div class="brand"><img src="/logo.svg" alt=""><h1>Ga<span>te</span></h1></div>
   <h2 id="loginTitle">Inloggen</h2>
   <p class="help" id="loginHelp"></p>
   <form id="loginForm">
@@ -110,7 +111,6 @@
   <label>E-mailadres voor certificaten<input name="cert_email" type="email" autocomplete="off"></label>
   <p class="help">Let's Encrypt gebruikt dit adres voor waarschuwingen over certificaten.</p>
   <label class="check"><input type="checkbox" name="acme_staging"> Testcertificaten gebruiken (Let's Encrypt staging)</label>
-  <label class="check"><input type="checkbox" name="demo"> Demomodus (voorbeeldgegevens)</label>
   <div class="buttons"><button type="submit" class="primary">Opslaan en testen</button></div>
   <p id="saved" role="status"></p>
 </form>
@@ -132,11 +132,6 @@
     <p class="help">Voor deze containers meldt Gate niet dat er geen toegang is ingesteld.</p>
     <div id="ignoredList"></div>
   </div>
-  <div class="card" id="importCard" hidden>
-    <h4>Importeren uit NPM</h4>
-    <p class="help">Gate heeft de database van je oude Nginx Proxy Manager gevonden. Importeren leest alleen en laat NPM ongemoeid.</p>
-    <div class="buttons"><button type="button" id="importButton" class="secondary">Proxy hosts importeren</button></div>
-  </div>
   <div class="card">
     <h4>Pushmeldingen</h4>
     <p id="pushState" role="status"></p>
@@ -155,6 +150,7 @@
     <input type="text" name="username" autocomplete="username" value="gate" hidden>
     <label>Huidig wachtwoord<input name="old" type="password" autocomplete="current-password" required></label>
     <label>Nieuw wachtwoord<input name="new" type="password" autocomplete="new-password" required></label>
+    <label>Herhaal nieuw wachtwoord<input name="again" type="password" autocomplete="new-password" required></label>
     <div class="buttons"><button type="submit" class="secondary">Wachtwoord wijzigen</button><button type="button" id="logout" class="secondary">Uitloggen</button></div>
     <p id="passwordState" role="status"></p>
   </form>

@@ -2,7 +2,7 @@
 import json, os, re, threading
 from .auth import write_private
 
-DEFAULTS = {"demo": False, "domain": "", "cf_token": "", "server_ip": "", "cert_email": "", "acme_staging": False, "ignored": []}
+DEFAULTS = {"domain": "", "cf_token": "", "server_ip": "", "cert_email": "", "acme_staging": False, "ignored": []}
 SECRETS = ("cf_token",)
 
 
@@ -45,8 +45,6 @@ class Config:
     def update(self, changes):
         with self.lock:
             new = dict(self.data)
-            if "demo" in changes:
-                new["demo"] = changes["demo"] is True
             if "acme_staging" in changes:
                 new["acme_staging"] = changes["acme_staging"] is True
             if "ignored" in changes:

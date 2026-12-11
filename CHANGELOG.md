@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 1.6.0 (2026-12-11)
+
+- Inlogvenster: logo en naam naast elkaar, gecentreerd boven het wachtwoordveld
+- De demomodus en het importeren uit NPM zijn verwijderd (de voorbeeldgegevens staan nog alleen in de tests)
+- Wachtwoord wijzigen: het nieuwe wachtwoord moet twee keer worden ingevuld
+
 ## 1.5.4 (2026-12-11)
 
 - Filters links en zoekbalk rechts

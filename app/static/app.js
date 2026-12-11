@@ -49,7 +49,6 @@ function hero() {
 const count = (known, items) => (known ? String(items.length) : "–");
 
 function render() {
-  $("badge").hidden = !data.demo;
   const messages = data.errors.map((e) => el("div", "card message", e));
   $("messages").replaceChildren(...messages);
   hero();
@@ -66,7 +65,6 @@ function render() {
 
   $("attention").replaceChildren(...(data.attention.length ? data.attention.map(attentionRow)
     : [empty(data.complete ? "Geen meldingen." : "Status nog niet beschikbaar.")]));
-  $("importCard").hidden = !data.import_available;
   $("tunnels").replaceChildren(...(data.tunnels.length ? data.tunnels.map((t) => row(t.state, t.name,
     t.label + (t.since ? ` sinds ${when(t.since)}` : ""), t.connections ? `${t.connections} verbindingen` : ""))
     : [empty(known.tunnels ? "Geen tunnel gevonden." : "Niet beschikbaar.")]));
@@ -81,8 +79,8 @@ function render() {
     : [empty("Geen inlogpogingen.")]));
   $("emails").replaceChildren(...[...new Set((data.logins || []).map((l) => l.email))].filter((e) => e.includes("@"))
     .map((e) => { const option = el("option"); option.value = e; return option; }));
-  $("addButton").hidden = data.demo || !data.complete;
-  $("emergency").hidden = data.demo || !known.tunnels;
+  $("addButton").hidden = !data.complete;
+  $("emergency").hidden = !known.tunnels;
   $("resumeButton").hidden = !data.stopped;
   renderServices();
 }
@@ -92,7 +90,7 @@ function attentionRow(a) {
   const container = a.container && (data.containers || []).find((c) => c.name === a.container);
   if (!container) return row(a.level, a.title, a.text);
   const buttons = [];
-  if (!data.demo && data.complete) buttons.push(button("Toegang instellen", "primary", () => askAdd(null, container)));
+  if (data.complete) buttons.push(button("Toegang instellen", "primary", () => askAdd(null, container)));
   buttons.push(button("Niet nodig", "secondary", () => ignore(container.name, true)));
   return el("div", `row ${a.level}`, el("i"), el("div", "grow", el("b", "", a.title), el("span", "", a.text)),
     el("div", "buttons", ...buttons));
@@ -165,7 +163,7 @@ function statusDot(s) {
   return node;
 }
 
-const editable = (s) => !data.demo && !s.host.includes("*") && s.host !== data.domain;
+const editable = (s) => !s.host.includes("*") && s.host !== data.domain;
 
 // Externe toegang inschakelen, stoppen of hervatten: dat staat onder het potlood (Dienst bewerken).
 const externalOption = (s) => (s.where === "outside" && s.exact) || s.where === "off" || s.where === "home";
@@ -514,7 +512,6 @@ function setFilter(value) {
 function fill(settings) {
   const form = $("form");
   for (const name of ["domain", "server_ip", "cert_email"]) form[name].value = settings[name];
-  form.demo.checked = settings.demo;
   form.acme_staging.checked = settings.acme_staging;
   ignored = settings.ignored || [];
   renderIgnored();
@@ -532,6 +529,7 @@ async function start() {
   document.querySelector("main").hidden = !inside;
   for (const id of ["tabs", "menu", "refresh", "gear"]) $(id).hidden = !inside;
   $("login").hidden = inside;
+  document.querySelector(".title").hidden = !inside; // op het inlogscherm staat het logo in de kaart
   if (!inside) {
     data = null;
     const first = !session.configured;
@@ -556,8 +554,6 @@ document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click
 document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => setFilter(b.dataset.filter)));
 document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { setFilter(b.dataset.go); show("services"); }));
 $("search").addEventListener("input", renderServices);
-$("importButton").addEventListener("click", () => ask({ title: "Proxy hosts importeren", ok: "Importeren", path: "import_hosts",
-  body: () => ({}), text: "Gate leest de proxy hosts uit NPM en maakt ze hier aan. Certificaten worden zo nodig opnieuw aangevraagd, dat kan even duren. NPM blijft ongewijzigd." }));
 $("refresh").addEventListener("click", () => load(true));
 $("menu").addEventListener("click", () => {
   $("menu").setAttribute("aria-expanded", document.querySelector("header").classList.toggle("open"));
@@ -575,7 +571,7 @@ $("loginForm").addEventListener("submit", async (event) => {
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target, state = $("saved");
-  const body = { demo: form.demo.checked, acme_staging: form.acme_staging.checked };
+  const body = { acme_staging: form.acme_staging.checked };
   for (const name of ["domain", "cf_token", "server_ip", "cert_email"]) body[name] = form[name].value;
   state.className = ""; state.textContent = "Opslaan en uitlezen…";
   try {
@@ -640,6 +636,7 @@ $("pushTypes").addEventListener("change", async () => {
 $("passwordForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target, state = $("passwordState");
+  if (form.elements.new.value !== form.again.value) { state.className = "error"; state.textContent = "De nieuwe wachtwoorden zijn niet gelijk."; return; }
   try {
     await api("/api/password", { old: form.old.value, new: form.elements.new.value });
     form.reset(); state.className = "good"; state.textContent = "Gewijzigd.";
