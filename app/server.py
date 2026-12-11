@@ -140,7 +140,7 @@ def make_handler(app):
                 if path == "/api/session":
                     return self.send(200, {"logged_in": logged_in, "configured": app.auth.configured,
                                            "can_setup": not app.auth.configured and self.direct(),
-                                           "version": VERSION if logged_in else None})
+                                           "version": VERSION})
                 if path not in ("/api/overview", "/api/settings", "/api/log", "/api/push"):
                     return self.send(404, {"error": "Niet gevonden"})
                 if not logged_in:

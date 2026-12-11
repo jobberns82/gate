@@ -118,7 +118,10 @@ select { display:block; width:100%; margin-top:4px; padding:11px; font:inherit; 
 label.warning { color:var(--red); }
 .steps { list-style:none; margin:14px 0 0; padding:0; font-size:14.5px; } .steps li { padding:5px 0; overflow-wrap:anywhere; }
 .steps li.ok::before { content:"✓ "; color:var(--green); font-weight:700; } .steps li.bad { color:var(--red); } .steps li.bad::before { content:"✕ "; } .steps li.warn::before { content:"↺ "; color:var(--orange); }
-#login { max-width:380px; margin:24px auto; padding:28px 24px; }
+#login { max-width:460px; margin:24px auto 0; padding:38px 34px; }
+.login-voet { display:flex; align-items:center; justify-content:center; gap:14px; margin:16px auto 24px; } .login-voet .seg { margin:0; }
+.login-versie { font-size:.78rem; color:var(--soft); opacity:.8; font-variant-numeric:tabular-nums; }
+header .right.login-uit #theme { display:none; }
 .brand { display:flex; align-items:center; justify-content:center; gap:12px; margin-bottom:18px; } .brand img { width:44px; height:44px; } .brand h1 { font-size:1.4rem; }
 #login h2, #login .help { text-align:center; } #login h2 { font-size:18px; margin:0 0 4px; } #login .primary { width:100%; margin-top:16px; }
 @media (min-width: 900px) {

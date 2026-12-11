@@ -541,11 +541,15 @@ async function start() {
   document.querySelector("main").hidden = !inside;
   for (const id of ["tabs", "menu", "refresh", "gear"]) $(id).hidden = !inside;
   $("login").hidden = inside;
+  $("loginVoet").hidden = inside;
+  $("loginVersie").textContent = session.version ? `Gate ${session.version}` : "";
+  document.querySelector("header .right").classList.toggle("login-uit", !inside); // op het inlogscherm staat de schakelaar onder het venster
   document.querySelector(".title").hidden = !inside; // op het inlogscherm staat het logo in de kaart
   if (!inside) {
     data = null;
     const first = !session.configured;
     $("loginTitle").textContent = first ? "Welkom bij Gate" : "Inloggen";
+    $("loginTitle").hidden = !first;
     $("loginHelp").textContent = !first ? "" : session.can_setup ? "Kies een wachtwoord van minstens 8 tekens."
       : "Stel het wachtwoord thuis in, via het IP-adres van je server.";
     $("repeat").hidden = !first;
