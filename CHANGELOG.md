@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 1.5.3 (2026-12-11)
+
+- Ruimere opzet: bredere pagina, groter logo, grotere knoppen rechtsboven en meer ruimte tussen de rijen
+- Voor elke dienst een bolletje: groen is in orde, oranje let op, rood een fout
+- Weergave als kleine schakelaar met Auto, licht en donker
+
 ## 1.5.2 (2026-12-10)
 
 - Kop zonder balk of lijn: logo en tabbladen links (actief tabblad onderstreept), pictogrammen rechts
