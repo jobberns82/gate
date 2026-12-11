@@ -155,6 +155,16 @@ function whereBadge(s) {
   return node;
 }
 
+// Groen: in orde. Oranje: let op. Rood: er is een fout.
+function statusDot(s) {
+  const levels = (s.problems || []).map((p) => p.level);
+  const key = levels.includes("bad") ? "bad" : levels.includes("warn") ? "warn" : "ok";
+  const node = el("i", `state ${key}`);
+  node.title = { ok: "Online", warn: "Let op", bad: "Fout" }[key];
+  node.setAttribute("role", "img"); node.setAttribute("aria-label", node.title);
+  return node;
+}
+
 const editable = (s) => !data.demo && !s.host.includes("*") && s.host !== data.domain;
 
 // Externe toegang inschakelen, stoppen of hervatten: dat staat onder het potlood (Dienst bewerken).
@@ -457,7 +467,7 @@ function serviceCard(s) {
     if (!opened.delete(s.host)) opened.add(s.host);
     show();
   });
-  toggle.append(el("h4", "", s.label), whereBadge(s));
+  toggle.append(statusDot(s), el("h4", "", s.label), whereBadge(s));
   const show = () => { details.hidden = !opened.has(s.host); toggle.setAttribute("aria-expanded", String(!details.hidden)); };
   show();
   // Smal scherm: tweede regel. Breed scherm: kolommen naast de naam.
