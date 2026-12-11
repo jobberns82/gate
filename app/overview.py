@@ -223,11 +223,15 @@ def build(domain, tunnels, dns, apps, hosts, proxy_address, paused=()):
 
         where = "outside" if outside else "off" if off else "home" if routes_known and proxy is not None else \
             "orphan" if routes_known else "unknown"
-        forward = f"{proxy.get('forward_host')}:{proxy.get('forward_port')}" if proxy else \
+        kind = (proxy.get("kind") or "proxy") if proxy else "proxy"
+        forward = ("→ " + str(proxy.get("redirect_to"))[:80] if kind == "redirect" else "Toont een 404-pagina" if kind == "dead"
+                   else f"{proxy.get('forward_host')}:{proxy.get('forward_port')}") if proxy else \
             (service if outside and not via_proxy else "")
         login = None if apps is None or "*" in name else login_info(name, apps)
         own = proxies.get(name)
         editable = None if own is None else {
+            "kind": own.get("kind") or "proxy", "redirect_to": own.get("redirect_to") or "",
+            "keep_path": own.get("keep_path") is not False,
             "host": own.get("forward_host"), "port": own.get("forward_port"),
             "scheme": own.get("forward_scheme") or "http", "websockets": bool(own.get("allow_websocket_upgrade")),
             "certificate": own.get("certificate_id") or 0,

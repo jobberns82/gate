@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 1.8.0 (2026-12-11)
+
+- Nieuw: doorverwijzingen (301, met of zonder pad) en 404-hosts naast gewone diensten, te kiezen bij Dienst toevoegen
+- De gegenereerde config blijft vooraf gecontroleerd met `nginx -t`; het doeladres wordt streng gecontroleerd
+- De pagina is niet meer breder of smaller wanneer er wel of geen scrollbalk is
+
 ## 1.7.1 (2026-12-11)
 
 - De knop Dienst toevoegen is gevuld in plaats van omlijnd, met dezelfde hoeken als de zoekbalk en de filters
