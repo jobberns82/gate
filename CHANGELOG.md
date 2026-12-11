@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 1.5.4 (2026-12-11)
+
+- Filters links en zoekbalk rechts
+- Dun paars randje bovenaan tabellen en lijsten
+
 ## 1.5.3 (2026-12-11)
 
 - Ruimere opzet: bredere pagina, groter logo, grotere knoppen rechtsboven en meer ruimte tussen de rijen
