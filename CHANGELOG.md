@@ -1,5 +1,9 @@
 # Wijzigingen
 
+## 1.8.1 (2026-12-11)
+
+- Het logo en de naam in de kop zijn groter, in de buurt van mijn andere apps
+
 ## 1.8.0 (2026-12-11)
 
 - Nieuw: doorverwijzingen (301, met of zonder pad) en 404-hosts naast gewone diensten, te kiezen bij Dienst toevoegen
