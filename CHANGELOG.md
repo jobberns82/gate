@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 1.6.1 (2026-12-11)
+
+- Nieuwe kleurstelling in blauwgrijs: accentkleur, logo, favicon, apple-touch-icon en het pictogram voor de manifest
+- Manifest en themakleur in donkergrijs, adresbalk op een telefoon kleurt mee
+- Lichte modus: neutrale blauwgrijze tinten en een lichtere achtergrond
+
 ## 1.6.0 (2026-12-11)
 
 - Inlogvenster: logo en naam naast elkaar, gecentreerd boven het wachtwoordveld
