@@ -1,5 +1,9 @@
 # Wijzigingen
 
+## 1.7.1 (2026-12-11)
+
+- De knop Dienst toevoegen is gevuld in plaats van omlijnd, met dezelfde hoeken als de zoekbalk en de filters
+
 ## 1.7.0 (2026-12-11)
 
 - Overzicht en Diensten zijn één pagina: statusbalk, meldingen die niet bij een dienst horen, filters met aantallen, zoekbalk en de tabel met diensten

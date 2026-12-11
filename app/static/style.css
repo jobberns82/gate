@@ -99,7 +99,7 @@ input:not([type=checkbox]) { display:block; width:100%; margin-top:4px; padding:
 .primary:disabled { opacity:.5; }
 .emergency { justify-content:flex-end; margin-top:6px; } .danger.small { padding:7px 12px; font-size:13.5px; border-radius:4px; }
 .steps li.note { color:var(--orange); } .steps li.note::before { content:"! "; font-weight:700; }
-.add { flex:none; height:38px; padding:0 14px; border-radius:6px; font-size:14px; font-weight:600; color:var(--accent); background:none; border:1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius:4px; }
+.add { flex:none; height:38px; padding:0 16px; font-size:14px; font-weight:600; color:var(--onaccent); background:linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #000)); border:0; border-radius:6px; }
 @media (max-width: 520px) { .filters button { padding:0 10px; font-size:13.5px; } .filters { gap:0; } }
 .icons button.icon, .icons .slot { display:grid; place-items:center; width:28px; height:28px; padding:0; border-radius:4px; }
 .icons button.on { color:var(--accent); border-color:color-mix(in srgb, var(--accent) 45%, transparent); }
