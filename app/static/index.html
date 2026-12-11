@@ -17,8 +17,7 @@
 <header>
   <div class="title"><img src="/logo.svg" alt=""><h1>Ga<span>te</span></h1></div>
   <nav id="tabs" hidden>
-    <button data-tab="home" class="active">Overzicht</button>
-    <button data-tab="services">Diensten</button>
+    <button data-tab="services" class="active">Overzicht</button>
     <button data-tab="logins">Inlogpogingen</button>
     <button data-tab="log">Logboek</button>
     <button data-tab="settings" class="only-menu">Instellingen</button>
@@ -47,32 +46,15 @@
 <main hidden>
 <div id="messages" role="status"></div>
 
-<section id="home" data-page>
+<section id="services" data-page>
   <div class="card hero grey" id="hero"><div class="dot"></div><div><h2>Laden…</h2><p></p></div></div>
-  <div class="tiles">
-    <button type="button" class="card tile" data-go="outside"><small>Extern</small><b id="countOutside">–</b><span>diensten</span></button>
-    <button type="button" class="card tile" data-go="home"><small>Intern</small><b id="countHome">–</b><span>diensten</span></button>
-    <button type="button" class="card tile" data-go="attention"><small>Meldingen</small><b id="countAttention">–</b><span>meldingen</span></button>
-    <div class="card tile"><small>Certificaat</small><b id="certDays">–</b><span id="certText"></span></div>
-  </div>
-  <div class="halves">
-    <div><h3>Meldingen</h3><div id="attention" class="card list"></div></div>
-    <div><h3>Tunnel</h3><div id="tunnels" class="card list"></div>
-      <h3>Certificaten</h3><div id="certs" class="card list"></div></div>
-  </div>
-  <div class="buttons emergency" id="emergency" hidden>
-    <button type="button" class="primary" id="resumeButton" hidden>Alle externe toegang hervatten</button>
-    <button type="button" class="danger small" id="stopButton">Noodstop: alle externe toegang stoppen</button>
-  </div>
-</section>
-
-<section id="services" data-page hidden>
+  <div id="attentionBlock" hidden><h3>Meldingen</h3><div id="attention" class="card list"></div></div>
   <div class="toolbar">
     <div class="filters" id="filters">
-      <button type="button" data-filter="all" class="on">Alles</button>
-      <button type="button" data-filter="outside">Extern</button>
-      <button type="button" data-filter="home">Intern</button>
-      <button type="button" data-filter="attention">Meldingen</button>
+      <button type="button" data-filter="all" class="on">Alles<span class="n" id="countAll"></span></button>
+      <button type="button" data-filter="outside">Extern<span class="n" id="countOutside"></span></button>
+      <button type="button" data-filter="home">Intern<span class="n" id="countHome"></span></button>
+      <button type="button" data-filter="attention">Meldingen<span class="n" id="countAttention"></span></button>
     </div>
     <div class="searchbox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="search" placeholder="Zoeken" aria-label="Zoeken"></div>
     <button type="button" id="addButton" class="add" title="Dienst toevoegen" aria-label="Dienst toevoegen">+ Dienst toevoegen</button>
@@ -82,6 +64,10 @@
     <div id="serviceList" class="services"></div>
   </div>
   <p class="help">Klik op een regel voor de status van proxy, tunnel en DNS.</p>
+  <div class="buttons emergency" id="emergency" hidden>
+    <button type="button" class="primary" id="resumeButton" hidden>Alle externe toegang hervatten</button>
+    <button type="button" class="danger small" id="stopButton">Noodstop: alle externe toegang stoppen</button>
+  </div>
 </section>
 
 <section id="logins" data-page hidden>
@@ -116,6 +102,8 @@
   <p id="saved" role="status"></p>
 </form>
 <div>
+  <h3>Tunnel</h3><div id="tunnels" class="card list"></div>
+  <h3>Certificaten</h3><div id="certs" class="card list"></div>
   <div class="card">
     <h4>Rechten van het Cloudflare-token</h4>
     <ul class="rights">
