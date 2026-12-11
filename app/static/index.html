@@ -156,6 +156,12 @@
       <label class="check" id="outsideField"><input type="checkbox" name="outside"> Extern bereikbaar (via Cloudflare)</label>
       <label id="containerField">Container<select name="container"></select></label>
       <label id="nameField">Naam<span class="suffixed"><input name="name" autocapitalize="none" spellcheck="false" placeholder="files"><span id="suffix"></span></span></label>
+      <label id="kindField">Soort<select name="kind"><option value="proxy">Dienst (proxy)</option><option value="redirect">Doorverwijzing</option><option value="dead">404-pagina</option></select></label>
+      <div id="redirectFields" hidden>
+        <label>Doorsturen naar<input name="redirect_to" autocapitalize="none" spellcheck="false" placeholder="https://nieuw.voorbeeld.nl"></label>
+        <label class="check"><input type="checkbox" name="keep_path" checked> Pad en zoekopdracht meenemen</label>
+      </div>
+      <div id="proxyFields">
       <div class="pair">
         <label>IP-adres of hostnaam<input name="host" inputmode="decimal"></label>
         <label>Poort<input name="port" inputmode="numeric" placeholder="8080"></label>
@@ -166,6 +172,7 @@
         <label class="check"><input type="checkbox" name="websockets"> Websockets aan</label>
         <label>Certificaat<select name="certificate"></select></label>
       </details>
+      </div>
       <p class="help" id="keepHelp">Bij externe publicatie van een bestaande proxy host blijven de instellingen ongewijzigd.</p>
     </div>
     <div id="loginFields">

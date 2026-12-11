@@ -280,6 +280,23 @@ class EngineTest(unittest.TestCase):
         with self.assertRaises(ApiError):  # dezelfde naam twee keer
             self.engine.create_host(self.host())
 
+    def test_redirect_and_404_hosts(self):
+        number = self.engine.create_host({"domain_names": ["oud.voorbeeld.nl"], "kind": "redirect",
+                                          "redirect_to": "https://nieuw.voorbeeld.nl/"})
+        text = self.files()[f"{number}.conf"]
+        self.assertIn("return 301 https://nieuw.voorbeeld.nl$request_uri;", text)
+        self.assertNotIn("proxy_pass", text)
+        other = self.engine.create_host({"domain_names": ["weg.voorbeeld.nl"], "kind": "redirect",
+                                         "redirect_to": "http://a.nl:81", "keep_path": False})
+        self.assertIn("return 301 http://a.nl:81;", self.files()[f"{other}.conf"])
+        dead = self.engine.create_host({"domain_names": ["leeg.voorbeeld.nl"], "kind": "dead"})
+        self.assertIn("return 404;", self.files()[f"{dead}.conf"])
+        for bad in ("nieuw.nl", "https://a.nl;return 200", "https://a.nl/pad", "ftp://a.nl", "https://a b"):
+            with self.assertRaises(ValueError, msg=bad):
+                self.engine.create_host({"domain_names": ["x.voorbeeld.nl"], "kind": "redirect", "redirect_to": bad})
+        with self.assertRaises(ValueError):
+            self.engine.create_host({"domain_names": ["x.voorbeeld.nl"], "kind": "anders"})
+
     def test_https_only_with_an_existing_certificate(self):
         number = certs_number("app.voorbeeld.nl")
         live = os.path.join(self.folder.name, "letsencrypt", "live", "app.voorbeeld.nl")

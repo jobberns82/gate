@@ -12,8 +12,10 @@ from .clients import ApiError
 log = logging.getLogger("gate")
 NAME = re.compile(r"(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}")
 TARGET = re.compile(r"[A-Za-z0-9._-]{1,253}")
+TO = re.compile(r"https?://([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(:[0-9]{1,5})?")
+KINDS = ("proxy", "redirect", "dead")
 FIELDS = ("forward_host", "forward_port", "forward_scheme", "certificate_id", "ssl_forced", "http2_support",
-          "allow_websocket_upgrade", "enabled")
+          "allow_websocket_upgrade", "enabled", "redirect_to", "keep_path")
 
 MAIN = """worker_processes auto;
 pid {run}/nginx.pid;
@@ -57,11 +59,29 @@ UPSTREAM = """    location / {{
 REDIRECT = "    return 301 https://$host$request_uri;\n"
 
 
+def clean_target(value):
+    """Het adres waarheen een doorverwijzing wijst: http(s)://naam, eventueel met poort, zonder pad."""
+    target = str(value or "").strip().rstrip("/")
+    if not TO.fullmatch(target):
+        raise ValueError("Vul een adres in waarheen wordt doorgestuurd, bijvoorbeeld https://nieuw.voorbeeld.nl.")
+    return target
+
+
 def check_host(host):
-    """Controleert en normaliseert één proxy host. Niets uit de invoer komt ongecontroleerd in de config."""
+    """Controleert en normaliseert één host (proxy, doorverwijzing of 404). Niets uit de invoer komt ongecontroleerd in de config."""
+    kind = host.get("kind") or "proxy"
+    if kind not in KINDS:
+        raise ValueError("Onbekend soort host.")
     names = [str(n).lower() for n in host.get("domain_names") or []]
     if not names or not all(NAME.fullmatch(n) for n in names):
         raise ValueError("Vul een geldige naam in, bijvoorbeeld app.voorbeeld.nl.")
+    common = {"domain_names": names, "kind": kind, "certificate_id": int(host.get("certificate_id") or 0),
+              "ssl_forced": bool(host.get("ssl_forced")), "http2_support": bool(host.get("http2_support")),
+              "enabled": host.get("enabled") is not False}
+    if kind == "redirect":
+        return {**common, "redirect_to": clean_target(host.get("redirect_to")), "keep_path": host.get("keep_path") is not False}
+    if kind == "dead":
+        return common
     target = str(host.get("forward_host") or "")
     if not TARGET.fullmatch(target):
         raise ValueError("Vul bij het IP-adres alleen een adres of hostnaam in.")
@@ -71,11 +91,8 @@ def check_host(host):
     scheme = host.get("forward_scheme") or "http"
     if scheme not in ("http", "https"):
         raise ValueError("Kies http of https.")
-    return {"domain_names": names, "forward_host": target, "forward_port": port, "forward_scheme": scheme,
-            "certificate_id": int(host.get("certificate_id") or 0),
-            "ssl_forced": bool(host.get("ssl_forced")), "http2_support": bool(host.get("http2_support")),
-            "allow_websocket_upgrade": bool(host.get("allow_websocket_upgrade")),
-            "enabled": host.get("enabled") is not False}
+    return {**common, "forward_host": target, "forward_port": port, "forward_scheme": scheme,
+            "allow_websocket_upgrade": bool(host.get("allow_websocket_upgrade"))}
 
 
 class Engine:
@@ -130,13 +147,19 @@ class Engine:
                 continue
             name = " ".join(host["domain_names"])
             cert = self.certs.path(host["certificate_id"]) if host["certificate_id"] else None
-            upstream = UPSTREAM.format(
-                scheme=host["forward_scheme"], host=host["forward_host"], port=host["forward_port"],
-                websocket=("        proxy_set_header Upgrade $http_upgrade;\n"
-                           "        proxy_set_header Connection $connection_upgrade;\n"
-                           if host["allow_websocket_upgrade"] else ""),
-                verify=("        proxy_ssl_server_name on;\n        proxy_ssl_verify off;\n"
-                        if host["forward_scheme"] == "https" else ""))
+            kind = host.get("kind") or "proxy"
+            if kind == "redirect":
+                upstream = f"    return 301 {host['redirect_to']}{'$request_uri' if host.get('keep_path', True) else ''};\n"
+            elif kind == "dead":
+                upstream = "    return 404;\n"
+            else:
+                upstream = UPSTREAM.format(
+                    scheme=host["forward_scheme"], host=host["forward_host"], port=host["forward_port"],
+                    websocket=("        proxy_set_header Upgrade $http_upgrade;\n"
+                               "        proxy_set_header Connection $connection_upgrade;\n"
+                               if host["allow_websocket_upgrade"] else ""),
+                    verify=("        proxy_ssl_server_name on;\n        proxy_ssl_verify off;\n"
+                            if host["forward_scheme"] == "https" else ""))
             secure = bool(cert)
             text = HOST.format(name=name, plain=REDIRECT if secure and host["ssl_forced"] else upstream)
             if secure:

@@ -242,10 +242,11 @@ function askEdit(s) {
   ask({ title: `${s.label} bewerken`, ok: "Opslaan", path: "edit", fields: ["add"],
     text: "Alleen de proxy host wordt aangepast. Tunnel, DNS en toegang blijven ongewijzigd.",
     body: (f) => ({ host: s.host, port: f.port.value, address: f.host.value, scheme: f.scheme.value,
-      websockets: f.websockets.checked, certificate: f.certificate.value, shared_ok: f.shared_ok.checked }) });
+      websockets: f.websockets.checked, certificate: f.certificate.value, shared_ok: f.shared_ok.checked,
+      redirect_to: f.redirect_to.value, keep_path: f.keep_path.checked }) });
   const form = $("dialogForm");
   for (const id of ["outsideField", "nameField", "keepHelp", "loginFields", "containerField"]) $(id).hidden = true;
-  $("more").open = true;
+  $("more").hidden = false; $("more").open = true;
   const external = s.where === "outside" && s.exact ? ["Externe toegang stoppen", () => askDisable(s)]
     : s.where === "off" ? ["Externe toegang hervatten", () => askEnable(s)]
     : s.where === "home" ? ["Extern bereikbaar maken", () => askAdd(s)] : null;
@@ -259,6 +260,12 @@ function askEdit(s) {
     $("dialogText").textContent = "Deze dienst heeft geen proxy host in Gate. Hier kun je alleen de externe toegang beheren.";
     return;
   }
+  $("kindField").hidden = true;
+  const redirect = proxy.kind === "redirect", dead = proxy.kind === "dead";
+  $("proxyFields").hidden = redirect || dead; $("redirectFields").hidden = !redirect;
+  $("more").hidden = redirect || dead;
+  if (redirect) { form.redirect_to.value = proxy.redirect_to; form.keep_path.checked = proxy.keep_path; }
+  if (dead) { $("addFields").hidden = true; $("dialogOk").hidden = true; $("dialogText").textContent = "Deze naam toont een 404-pagina. Er is niets om te bewerken."; return; }
   form.port.value = proxy.port; form.host.value = proxy.host; form.scheme.value = proxy.scheme;
   form.websockets.checked = proxy.websockets;
   // Het huidige certificaat staat altijd in de lijst en is voorgeselecteerd.
@@ -322,7 +329,8 @@ function containerChoice(form, service, container, certificates) {
 
 function askAdd(service, container) {
   ask({ title: service ? "Externe toegang inschakelen" : "Dienst toevoegen", text: "", ok: service ? "Inschakelen" : "Toevoegen", path: "add", fields: ["add"],
-    body: (f) => ({ outside: f.outside.checked, name: f.elements.name.value, port: f.port.value, scheme: f.scheme.value, host: f.host.value,
+    body: (f) => ({ kind: f.kind.value, redirect_to: f.redirect_to.value, keep_path: f.keep_path.checked,
+      outside: f.outside.checked, name: f.elements.name.value, port: f.port.value, scheme: f.scheme.value, host: f.host.value,
       websockets: f.websockets.checked, certificate: f.certificate.value, policy: f.policy.value,
       emails: f.policy.value ? "" : f.emails.value, duration: f.duration.value }) });
   const form = $("dialogForm");
@@ -337,6 +345,13 @@ function askAdd(service, container) {
   delete form.elements.name.dataset.own;
   form.elements.name.oninput = () => { form.elements.name.dataset.own = "1"; certificates(); };
   containerChoice(form, service, container, certificates);
+  const kinds = () => {
+    const kind = form.kind.value;
+    $("proxyFields").hidden = kind !== "proxy";
+    $("redirectFields").hidden = kind !== "redirect";
+  };
+  form.kind.onchange = kinds; form.kind.value = "proxy"; kinds();
+  $("kindField").hidden = Boolean(service);
   const mode = () => {
     const outside = form.outside.checked;
     certificates();
@@ -468,7 +483,7 @@ function serviceCard(s) {
   // Smal scherm: tweede regel. Breed scherm: kolommen naast de naam.
   const summary = el("p", "summary", el("span", "address", link.cloneNode(true)),
     el("span", "security", s.lock ? LOCKS[s.lock] : ""),
-    el("span", "forward", s.forward ? `→ ${s.forward}` : s.rproxy === "ok" ? "" : "Geen proxy host"));
+    el("span", "forward", s.forward ? (s.proxy && s.proxy.kind !== "proxy" ? s.forward : `→ ${s.forward}`) : s.rproxy === "ok" ? "" : "Geen proxy host"));
   summary.addEventListener("click", (e) => { if (!e.target.closest("a")) toggle.click(); });
   return el("article", `card service ${level}`,
     el("div", "service-head", toggle, ...[rowIcons(s)].filter(Boolean)), summary,

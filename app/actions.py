@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from . import check, ports
 from .auth import write_private
 from .clients import ApiError, Cloudflare
+from .engine import clean_target
 from .overview import best_match, certificates, in_domain, login_info, protection, usable_policy
 
 log = logging.getLogger("gate")
@@ -352,12 +353,19 @@ class Actions:
             self._add_home(run, body, world, name)
 
     def _new_host(self, body, world, name):
-        port = str(body.get("port") or "").strip()
-        if not port.isdecimal() or not 0 < int(port) < 65536:
-            raise Stop("Vul de poort van de app in, bijvoorbeeld 8080.")
-        address = str(body.get("host") or "").strip() or world.proxy_ip
-        if not re.fullmatch(r"[A-Za-z0-9._-]{1,253}", address):
-            raise Stop("Vul bij het IP-adres alleen een adres of hostnaam in.")
+        kind = body.get("kind") if body.get("kind") in ("redirect", "dead") else "proxy"
+        if kind == "proxy":
+            port = str(body.get("port") or "").strip()
+            if not port.isdecimal() or not 0 < int(port) < 65536:
+                raise Stop("Vul de poort van de app in, bijvoorbeeld 8080.")
+            address = str(body.get("host") or "").strip() or world.proxy_ip
+            if not re.fullmatch(r"[A-Za-z0-9._-]{1,253}", address):
+                raise Stop("Vul bij het IP-adres alleen een adres of hostnaam in.")
+        else:
+            try:
+                target = clean_target(body.get("redirect_to")) if kind == "redirect" else None
+            except ValueError as e:
+                raise Stop(str(e)) from None
         chosen = str(body.get("certificate") or "")
         secure = chosen != "none"
         if not secure and body.get("outside") is True:
@@ -373,9 +381,13 @@ class Actions:
             raise Stop(f"Het gekozen certificaat is niet geldig voor {name}.")
         # Zonder passend certificaat vraagt Gate er later een aan (None), vlak voordat de host wordt gemaakt.
         number = (max(fitting, key=lambda c: c["days"])["id"] if fitting else None) if secure else 0
-        return {"domain_names": [name], "forward_scheme": "https" if body.get("scheme") == "https" else "http",
-                "forward_host": address, "forward_port": int(port), "certificate_id": number,
-                "ssl_forced": secure, "http2_support": secure,
+        common = {"domain_names": [name], "kind": kind, "certificate_id": number, "ssl_forced": secure, "http2_support": secure}
+        if kind == "redirect":
+            return {**common, "redirect_to": target, "keep_path": body.get("keep_path") is not False}
+        if kind == "dead":
+            return common
+        return {**common, "forward_scheme": "https" if body.get("scheme") == "https" else "http",
+                "forward_host": address, "forward_port": int(port),
                 "allow_websocket_upgrade": body.get("websockets") is True}
 
     def _certify(self, run, world, host, name):
@@ -572,16 +584,25 @@ class Actions:
         others = [d for d in host.get("domain_names") or [] if d.lower() != name]
         if others and body.get("shared_ok") is not True:
             raise Stop(f"Dit geldt ook voor {', '.join(others)}. Vink aan dat dit de bedoeling is.")
-        port = str(body.get("port") or "").strip()
-        if not port.isdecimal() or not 0 < int(port) < 65536:
-            raise Stop("Vul de poort van de app in, bijvoorbeeld 8080.")
-        address = str(body.get("address") or "").strip()
-        if address != host.get("forward_host") and not re.fullmatch(r"[A-Za-z0-9._-]{1,253}", address):
-            raise Stop("Vul bij het IP-adres alleen een adres of hostnaam in.")
-        if body.get("scheme") not in ("http", "https"):
-            raise Stop("Kies http of https.")
-        wanted = {"forward_host": address, "forward_port": int(port), "forward_scheme": body["scheme"],
-                  "allow_websocket_upgrade": body.get("websockets") is True}
+        kind = host.get("kind") or "proxy"
+        if kind == "dead":
+            raise Stop("Een 404-pagina heeft niets om te bewerken.")
+        if kind == "redirect":
+            try:
+                wanted = {"redirect_to": clean_target(body.get("redirect_to")), "keep_path": body.get("keep_path") is True}
+            except ValueError as e:
+                raise Stop(str(e)) from None
+        else:
+            port = str(body.get("port") or "").strip()
+            if not port.isdecimal() or not 0 < int(port) < 65536:
+                raise Stop("Vul de poort van de app in, bijvoorbeeld 8080.")
+            address = str(body.get("address") or "").strip()
+            if address != host.get("forward_host") and not re.fullmatch(r"[A-Za-z0-9._-]{1,253}", address):
+                raise Stop("Vul bij het IP-adres alleen een adres of hostnaam in.")
+            if body.get("scheme") not in ("http", "https"):
+                raise Stop("Kies http of https.")
+            wanted = {"forward_host": address, "forward_port": int(port), "forward_scheme": body["scheme"],
+                      "allow_websocket_upgrade": body.get("websockets") is True}
         choice = str(body.get("certificate") or "")
         if choice == "none":
             if world.routed(name) or others:
@@ -599,7 +620,7 @@ class Actions:
         changed = {k: v for k, v in wanted.items() if v != host.get(k) and not (v is False and not host.get(k))}
         if not changed:
             return run.note("Er was niets te wijzigen.", "ok")
-        old = {k: host.get(k) if k in ("forward_host", "forward_port", "forward_scheme")
+        old = {k: host.get(k) if k in ("forward_host", "forward_port", "forward_scheme", "redirect_to")
                else (host.get(k) or 0) if k == "certificate_id" else bool(host.get(k)) for k in changed}
         run.do("Proxy host aangepast", lambda: world.engine.update_host(host["id"], changed),
                lambda _: world.engine.update_host(host["id"], old))
