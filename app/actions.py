@@ -6,7 +6,7 @@ import copy, ipaddress, json, logging, os, re, threading
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from . import check, importer, ports
+from . import check, ports
 from .auth import write_private
 from .clients import ApiError, Cloudflare
 from .overview import best_match, certificates, in_domain, login_info, protection, usable_policy
@@ -15,8 +15,7 @@ log = logging.getLogger("gate")
 TITLES = {"add": "Dienst toegevoegd", "edit": "Dienst bewerkt", "enable": "Externe toegang hervat",
           "disable": "Externe toegang gestopt", "delete": "Dienst verwijderd", "revoke": "Sessies ingetrokken",
           "login": "Toegang opgeslagen", "unlock": "Toegangscontrole verwijderd",
-          "stop": "Noodstop geactiveerd", "resume": "Alle externe toegang hervat", "check": None,
-          "import_hosts": "Hosts uit NPM geïmporteerd"}
+          "stop": "Noodstop geactiveerd", "resume": "Alle externe toegang hervat", "check": None}
 
 
 class Paused:
@@ -192,8 +191,6 @@ def change_login(run, cf, account, info, addresses, length):
 class World:
     """Een verse momentopname van Cloudflare en de reverse proxy."""
     def __init__(self, cfg, engine, use_proxy=True):
-        if cfg["demo"]:
-            raise Stop("In de demostand wordt niets gewijzigd.")
         needed = ("domain", "cf_token", "server_ip") if use_proxy else ("domain", "cf_token")
         if not all(cfg[k] for k in needed):
             raise Stop("Vul eerst alle koppelingen in bij Instellingen.")
@@ -607,51 +604,8 @@ class Actions:
         run.do("Proxy host aangepast", lambda: world.engine.update_host(host["id"], changed),
                lambda _: world.engine.update_host(host["id"], old))
 
-    def import_hosts(self, run, body):
-        """Neemt de proxy hosts uit NPM over. Wat al bestaat of buiten je domein valt, slaat Gate over."""
-        world = World(self.config.get(), self.engine)
-        try:
-            found = importer.read()
-        except ValueError as e:
-            raise Stop(str(e)) from None
-        taken = {n for h in world.hosts for n in h["domain_names"]}
-        imported = 0
-        for old in found:
-            for name in old["domain_names"]:
-                if name in taken:
-                    run.note(f"{name} bestaat al in Gate.")
-                elif not in_domain(name, world.domain) or "*" in name:
-                    run.note(f"{name} valt buiten {world.domain}.")
-                else:
-                    imported += self._import_one(run, world, name, old)
-                    taken.add(name)
-        if not found:
-            raise Stop("De NPM-database bevat geen proxy hosts.")
-        if not imported:
-            raise Stop("Er is niets geïmporteerd.")
-
-    def _import_one(self, run, world, name, old):
-        secure = old["had_certificate"] or old["ssl_forced"]
-        fitting = [c for c in certificates(world.certs, [], world.domain) if c["days"] >= 0
-                   and any(d.lower() in (name, f"*.{world.domain}") for d in c["domains"])]
-        host = {"domain_names": [name], "forward_scheme": old["forward_scheme"], "forward_host": old["forward_host"],
-                "forward_port": old["forward_port"], "ssl_forced": old["ssl_forced"] and secure,
-                "http2_support": old["http2_support"] and secure, "enabled": old["enabled"],
-                "allow_websocket_upgrade": old["allow_websocket_upgrade"],
-                "certificate_id": (max(fitting, key=lambda c: c["days"])["id"] if fitting else None) if secure else 0}
-        try:
-            self._certify(Run(), world, host, name)
-            world.engine.create_host(host)
-        except (ApiError, ValueError) as e:
-            run.note(f"{name} niet geïmporteerd: {e}", "failed")
-            return 0
-        run.note(f"{name} geïmporteerd", "ok")
-        return 1
-
     def check(self, run, body):
         cfg = self.config.get()
-        if cfg["demo"]:
-            raise Stop("In de demostand valt niets te controleren.")
         if not all(cfg[k] for k in ("domain", "cf_token", "server_ip")):
             raise Stop("Vul eerst alle koppelingen in bij Instellingen.")
         name = str(body.get("host") or "").strip().lower()
@@ -698,8 +652,6 @@ class Actions:
     def _access(self, body):
         """Verse gegevens voor een wijziging aan een inlogscherm."""
         cfg = self.config.get()
-        if cfg["demo"]:
-            raise Stop("In de demostand wordt niets gewijzigd.")
         if not cfg["domain"] or not cfg["cf_token"]:
             raise Stop("Vul eerst domein en Cloudflare-token in.")
         name = str(body.get("host") or "").strip().lower()
@@ -752,8 +704,6 @@ class Actions:
 
     def revoke(self, run, body):
         cfg = self.config.get()
-        if cfg["demo"]:
-            raise Stop("In de demostand wordt niets gewijzigd.")
         if not cfg["domain"] or not cfg["cf_token"]:
             raise Stop("Vul eerst domein en Cloudflare-token in.")
         email = str(body.get("email") or "").strip()

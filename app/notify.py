@@ -71,7 +71,7 @@ class Notifier:
         """Eén ronde. Wat niet verstuurd kon worden, komt de volgende ronde opnieuw."""
         now = now or time.time()
         cfg = self.config.get()
-        if cfg["demo"] or not cfg["domain"] or not cfg["cf_token"] or not self.push.subs:
+        if not cfg["domain"] or not cfg["cf_token"] or not self.push.subs:
             if self.data["seen"] is not None or self.data["active"]:
                 with self.lock:  # zonder ontvanger later niet alles van vroeger alsnog melden
                     self.data.update(seen=None, active={}, sent={})

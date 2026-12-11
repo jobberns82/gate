@@ -17,8 +17,6 @@ services:
     volumes:
       - /DATA/AppData/gate:/data
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      # Alleen voor het importeren van je hosts uit NPM (alleen lezen). Pas het pad aan naar de datamap van NPM.
-      # - /DATA/AppData/nginx-proxy-manager/data:/npm:ro
 x-casaos:
   main: gate
   index: /
