@@ -1,5 +1,9 @@
 # Wijzigingen
 
+## 1.8.2 (2026-12-11)
+
+- Het logo en de naam in de kop zijn groter, in de buurt van mijn andere apps
+
 ## 1.8.1 (2026-12-11)
 
 - Loginscherm: het venster is even breed als bij de andere apps en de losse titel Inloggen is weg. Versienummer en dag/nacht-schakelaar staan onder het venster. De server geeft het versienummer nu ook vóór het inloggen mee.
