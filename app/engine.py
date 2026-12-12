@@ -125,6 +125,15 @@ class Engine:
             self._apply([*self.hosts, new])
             return new["id"]
 
+    def export(self):
+        with self.lock:
+            return [dict(h) for h in self.hosts]
+
+    def replace_hosts(self, hosts):
+        """Zet de hele lijst in één keer terug, met dezelfde controle en terugdraaien als elke andere wijziging."""
+        with self.lock:
+            self._apply([{**check_host(h), "id": int(h["id"])} for h in hosts])
+
     def update_host(self, number, fields):
         with self.lock:
             found = next((h for h in self.hosts if h["id"] == int(number)), None)

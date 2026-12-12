@@ -4,6 +4,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
+from . import backup
 from .actions import Actions, Paused
 from .auth import Auth, SESSION_SECONDS
 from .collect import Collector
@@ -75,13 +76,15 @@ def make_handler(app):
         def log_message(self, *args):
             pass
 
-        def send(self, status, body, content_type="application/json", cookie=None):
+        def send(self, status, body, content_type="application/json", cookie=None, headers=None):
             if not isinstance(body, bytes):
                 body = json.dumps(body).encode()
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'self'")
@@ -141,7 +144,7 @@ def make_handler(app):
                     return self.send(200, {"logged_in": logged_in, "configured": app.auth.configured,
                                            "can_setup": not app.auth.configured and self.direct(),
                                            "version": VERSION})
-                if path not in ("/api/overview", "/api/settings", "/api/log", "/api/push"):
+                if path not in ("/api/overview", "/api/settings", "/api/log", "/api/push", "/api/backup"):
                     return self.send(404, {"error": "Niet gevonden"})
                 if not logged_in:
                     return self.send(401, {"error": "Log eerst in."})
@@ -149,6 +152,10 @@ def make_handler(app):
                     return self.send(200, app.config.public())
                 if path == "/api/log":
                     return self.send(200, {"items": app.journal.items()})
+                if path == "/api/backup":
+                    day = time.strftime("%Y-%m-%d")
+                    return self.send(200, json.dumps(backup.make(VERSION, app.config, app.engine), indent=1).encode(),
+                                     headers={"Content-Disposition": f'attachment; filename="gate-back-up-{day}.json"'})
                 if path == "/api/push":
                     return self.send(200, {"key": app.push.public_key, "devices": len(app.push.subs),
                                            "types": app.notifier.types()})
@@ -172,7 +179,7 @@ def make_handler(app):
                 return self.send(403, {"error": "Verzoek geweigerd"})
             try:
                 length = int(self.headers.get("Content-Length", 0))
-                if not 0 < length <= 10_000:
+                if not 0 < length <= (300_000 if path == "/api/actions/restore" else 10_000):
                     raise ValueError("Ongeldig verzoek.")
                 body = json.loads(self.rfile.read(length))
                 if not isinstance(body, dict):
@@ -196,7 +203,10 @@ def make_handler(app):
                     if action is None:
                         return self.send(404, {"error": "Niet gevonden"})
                     try:
-                        return self.send(200, action(body))
+                        result = action(body)
+                        if result.get("ok") and path.endswith("/restore"):
+                            threading.Thread(target=app.merge_certs, daemon=True).start()
+                        return self.send(200, result)
                     finally:
                         if not path.endswith("/check"):  # controleren wijzigt niets
                             app.collector.clear()

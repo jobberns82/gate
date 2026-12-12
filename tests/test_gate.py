@@ -145,6 +145,12 @@ class FakeEngine:
         self._fail("DELETE")
         D["hosts"][:] = [h for h in D["hosts"] if h["id"] != number]
 
+    def export(self):
+        return copy.deepcopy(D["hosts"])
+
+    def replace_hosts(self, hosts):
+        D["hosts"][:] = copy.deepcopy(hosts)
+
     def issue(self, name, config):
         SEEN.append(("POST", "/certificates"))
         D["certs"].append({"id": 77, "nice_name": name, "domain_names": [name], "expires_on": "2099-01-01 00:00:00"})
@@ -279,6 +285,42 @@ class EngineTest(unittest.TestCase):
         self.engine.create_host(self.host())
         with self.assertRaises(ApiError):  # dezelfde naam twee keer
             self.engine.create_host(self.host())
+
+    def test_backup_roundtrip(self):
+        from app import backup
+        config = Config(os.path.join(self.folder.name, "config.json"))
+        config.update({"domain": "voorbeeld.nl", "cf_token": "x" * 40, "server_ip": "192.0.2.10"})
+        first = self.engine.create_host(self.host())
+        self.engine.create_host({"domain_names": ["oud.voorbeeld.nl"], "kind": "redirect", "redirect_to": "https://nieuw.voorbeeld.nl"})
+        made = backup.make("1.0", config, self.engine)
+        text = json.dumps(made)
+        self.assertNotIn("x" * 40, text)
+        self.assertNotIn("cf_token", text)
+        self.engine.delete_host(first)
+        settings, hosts = backup.parse(json.loads(text))
+        self.assertEqual(settings["domain"], "voorbeeld.nl")
+        self.engine.replace_hosts(hosts)
+        self.assertEqual(sorted(h["id"] for h in self.engine.hosts), [1, 2])
+        self.assertIn("1.conf", self.files())
+
+    def test_backup_refuses_bad_files(self):
+        from app import backup
+        good = {"format": "gate-backup", "version": 1, "settings": {}, "hosts": []}
+        backup.parse(good)
+        for bad in (None, [], {"format": "anders", "version": 1}, {**good, "version": 9}, {**good, "hosts": "nee"},
+                    {**good, "hosts": [self.host(id=1, forward_port="x")]},
+                    {**good, "hosts": [self.host(id=1), self.host(id=2)]},
+                    {**good, "hosts": [self.host(id=1), self.host(id=1, domain_names=["b.voorbeeld.nl"])]}):
+            with self.assertRaises(ApiError, msg=str(bad)[:60]):
+                backup.parse(bad)
+
+    def test_failed_replace_changes_nothing(self):
+        self.engine.create_host(self.host())
+        before = self.engine.export()
+        self.ok = False
+        with self.assertRaises(ApiError):
+            self.engine.replace_hosts([{**self.host(domain_names=["b.voorbeeld.nl"]), "id": 5}])
+        self.assertEqual(self.engine.export(), before)
 
     def test_redirect_and_404_hosts(self):
         number = self.engine.create_host({"domain_names": ["oud.voorbeeld.nl"], "kind": "redirect",
@@ -602,6 +644,21 @@ class ActionTest(ServerTest):
 
     def writes(self):
         return [(m, p) for m, p in SEEN if m != "GET" and True]
+
+    def test_backup_download_and_restore(self):
+        status, _ = self.call("/api/settings", {"domain": fake.DOMAIN})
+        status, saved = self.call("/api/backup")
+        self.assertEqual(status, 200)
+        raw = json.dumps(saved)
+        self.assertEqual(saved["format"], "gate-backup")
+        self.assertEqual(saved["settings"]["domain"], fake.DOMAIN)
+        self.assertNotIn("cf_token", raw)
+        D["hosts"][:] = []
+        result = self.act("restore", backup=saved)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(len(D["hosts"]), len(saved["hosts"]))
+        refused = self.act("restore", backup={"format": "x"})
+        self.assertFalse(refused["ok"])
 
     def test_add(self):
         result = self.act("add", outside=True, name="nieuw", port="9000", host="", websockets=True)
