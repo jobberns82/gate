@@ -1,5 +1,9 @@
 # Wijzigingen
 
+## 1.8.3 (2026-12-12)
+
+- Het Apple Touch Icon en het app-icoon hebben een lichte achtergrond, een zachte tint van het logoblauw
+
 ## 1.8.2 (2026-12-11)
 
 - Het logo en de naam in de kop zijn groter, in de buurt van mijn andere apps
