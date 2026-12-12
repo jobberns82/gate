@@ -1,6 +1,6 @@
 :root { --bg:#f8f9fb; --card:#fff; --text:#141a26; --soft:#5f6b80; --line:#e3e8f0; --field:#eef1f7; --accent:#2a61c8; --onaccent:#fff; --green:#1f9d55; --orange:#c77700; --red:#d12f2f; --grey:#8a8a92; --blue:#1f6fd1; --shadow:0 1px 2px rgba(0,0,0,.06); color-scheme:light; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#1b1b1d; --card:#242427; --text:#e9e9ec; --soft:#a0a0a8; --line:rgba(255,255,255,.1); --field:#2d2d31; --accent:#74a7f0; --onaccent:#1b1b1d; --green:#3ddc84; --orange:#ffc447; --red:#ff6b7e; --grey:#707078; --blue:#5aa9ff; --shadow:none; color-scheme:dark; } }
-:root[data-theme="dark"] { --bg:#1b1b1d; --card:#242427; --text:#e9e9ec; --soft:#a0a0a8; --line:rgba(255,255,255,.1); --field:#2d2d31; --accent:#74a7f0; --onaccent:#1b1b1d; --green:#3ddc84; --orange:#ffc447; --red:#ff6b7e; --grey:#707078; --blue:#5aa9ff; --shadow:none; color-scheme:dark; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#07080b; --card:#0f1116; --text:#e9e9ec; --soft:#a0a0a8; --line:rgba(255,255,255,.09); --field:#181b22; --accent:#74a7f0; --onaccent:#07080b; --green:#3ddc84; --orange:#ffc447; --red:#ff6b7e; --grey:#707078; --blue:#5aa9ff; --shadow:none; color-scheme:dark; } }
+:root[data-theme="dark"] { --bg:#07080b; --card:#0f1116; --text:#e9e9ec; --soft:#a0a0a8; --line:rgba(255,255,255,.09); --field:#181b22; --accent:#74a7f0; --onaccent:#07080b; --green:#3ddc84; --orange:#ffc447; --red:#ff6b7e; --grey:#707078; --blue:#5aa9ff; --shadow:none; color-scheme:dark; }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
 html { background:var(--bg); scrollbar-gutter:stable; }
