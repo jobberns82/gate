@@ -293,6 +293,22 @@ const askStop = () => ask({ title: "Noodstop", ok: "Alle externe toegang stoppen
 const askResume = () => ask({ title: "Alle externe toegang hervatten", ok: "Hervatten", path: "resume", body: () => ({}),
   text: "De door de noodstop verwijderde routes worden hersteld. Afzonderlijk gestopte diensten blijven gestopt." });
 
+$("backupDownload").onclick = () => { window.location.href = "/api/backup"; };
+$("backupRestore").onclick = () => { $("backupState").textContent = ""; $("backupFile").click(); };
+$("backupFile").onchange = async () => {
+  const file = $("backupFile").files[0];
+  $("backupFile").value = "";
+  if (!file) return;
+  let backup;
+  try {
+    if (file.size > 250_000) throw new Error("groot");
+    backup = JSON.parse(await file.text());
+    if (!backup || backup.format !== "gate-backup" || !Array.isArray(backup.hosts)) throw new Error("fout");
+  } catch { $("backupState").textContent = "Dit is geen back-upbestand van Gate."; return; }
+  ask({ title: "Back-up terugzetten", ok: "Terugzetten", path: "restore", body: () => ({ backup }),
+    text: `Alle ${backup.hosts.length} proxy hosts en de instellingen uit deze back-up (${(backup.created || "").slice(0, 10) || "onbekende datum"}) vervangen wat er nu staat. Gaat er iets mis, dan wordt alles teruggedraaid.` });
+};
+
 async function loadLog() {
   try {
     const { items } = await api("/api/log");

@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 1.9.0 (2026-12-12)
+
+- Nieuw: back-up en herstel bij Instellingen. Eén bestand met de instellingen en alle proxy hosts, zonder wachtwoord of Cloudflare-token
+- Terugzetten controleert het bestand en de Nginx-config en draait alles terug als er iets misgaat
+
 ## 1.8.3 (2026-12-12)
 
 - Het Apple Touch Icon en het app-icoon hebben een lichte achtergrond, een zachte tint van het logoblauw

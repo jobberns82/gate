@@ -6,7 +6,7 @@ import copy, ipaddress, json, logging, os, re, threading
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from . import check, ports
+from . import backup, check, ports
 from .auth import write_private
 from .clients import ApiError, Cloudflare
 from .engine import clean_target
@@ -16,7 +16,7 @@ log = logging.getLogger("gate")
 TITLES = {"add": "Dienst toegevoegd", "edit": "Dienst bewerkt", "enable": "Externe toegang hervat",
           "disable": "Externe toegang gestopt", "delete": "Dienst verwijderd", "revoke": "Sessies ingetrokken",
           "login": "Toegang opgeslagen", "unlock": "Toegangscontrole verwijderd",
-          "stop": "Noodstop geactiveerd", "resume": "Alle externe toegang hervat", "check": None}
+          "restore": "Back-up teruggezet", "stop": "Noodstop geactiveerd", "resume": "Alle externe toegang hervat", "check": None}
 
 
 class Paused:
@@ -462,6 +462,15 @@ class Actions:
             run.note("Proxy host bestond al", "ok")
         world.add_dns(run, name, tunnel["id"])
         world.add_route(run, name, tunnel["id"], [{"hostname": name, "service": service, "originRequest": options}])
+
+    def restore(self, run, body):
+        settings, hosts = backup.parse(body.get("backup"))
+        old_settings = {k: v for k, v in self.config.get().items() if k in backup.SETTINGS}
+        old_hosts = self.engine.export()
+        run.do("Instellingen teruggezet", lambda: self.config.update(settings), lambda _: self.config.update(old_settings))
+        run.do(f"{len(hosts)} proxy hosts teruggezet", lambda: self.engine.replace_hosts(hosts),
+               lambda _: self.engine.replace_hosts(old_hosts))
+        run.note("De Cloudflare-token en het wachtwoord zitten niet in een back-up. Die blijven zoals ze zijn.")
 
     def disable(self, run, body):
         world = World(self.config.get(), self.engine)
