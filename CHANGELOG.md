@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 1.10.0 (2026-12-12)
+
+- Nieuw: Gate controleert elke minuut of de app achter elke proxy host echt antwoordt. Een dienst die twee rondes niet reageert, krijgt een rood bolletje met de melding sinds wanneer
+- Nieuw: pushmelding "reageert niet meer" (standaard aan, uit te zetten bij Instellingen), hooguit één keer per dag per dienst
+
 ## 1.9.0 (2026-12-12)
 
 - Nieuw: back-up en herstel bij Instellingen. Eén bestand met de instellingen en alle proxy hosts, zonder wachtwoord of Cloudflare-token
