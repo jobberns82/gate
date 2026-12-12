@@ -99,6 +99,13 @@ class Collector:
                                                self.paused.names() | self.stops.names()) \
                 if data["domain"] else ([], [])
             certs = overview.certificates(data["certs"], data["hosts"], data["domain"])
+            reach = getattr(self, "reach", None)
+            for service in services:
+                since = reach.down(service["host"]) if reach else None
+                if since:
+                    moment = time.strftime("%H:%M", time.localtime(since))
+                    service["problems"].append({"level": "bad", "text": f"De app reageert niet (sinds {moment})."})
+                    service["down"] = True
             return {"tunnels": tunnels, "services": services, "certificates": certs,
                     "logins": None if data["logins"] is None else overview.logins(data["logins"]),
                     "attention": overview.attention(tunnels, services, certs)}

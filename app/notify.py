@@ -6,9 +6,9 @@ from .auth import write_private
 log = logging.getLogger("gate")
 INTERVAL = 120
 DAY = 86400
-TYPES = {"denied": True, "tunnel": True, "open": True, "cert": True, "success": False}
+TYPES = {"denied": True, "tunnel": True, "open": True, "cert": True, "down": True, "success": False}
 # soort -> (zo lang moet het spelen, pas na zo lang opnieuw melden)
-RULES = {"tunnel": (240, DAY), "open": (110, 7 * DAY), "cert": (0, 3 * DAY)}
+RULES = {"tunnel": (240, DAY), "open": (110, 7 * DAY), "cert": (0, 3 * DAY), "down": (0, DAY)}
 KEEP_LOGINS = 500
 
 
@@ -23,6 +23,9 @@ def conditions(data):
         for s in data["services"]:
             if s["where"] == "outside" and s["lock"] in ("none", "open"):
                 found[f"open:{s['host']}"] = f"{s['host']} is extern bereikbaar zonder beveiliging."
+    for s in data["services"]:
+        if s.get("down"):
+            found[f"down:{s['host']}"] = f"{s['host']} reageert niet meer."
     if known["certs"] and known["hosts"]:
         for c in data["certificates"]:
             if c["in_use"] and c["state"] != "ok":

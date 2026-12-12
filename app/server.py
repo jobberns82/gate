@@ -13,6 +13,7 @@ from .engine import Engine
 from .journal import Journal
 from .notify import Notifier
 from .push import Push
+from .reach import Reach
 
 log = logging.getLogger("gate")
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -38,6 +39,7 @@ class App:
         self.journal = Journal(os.path.join(data_dir, "logboek.json"))
         self.engine = engine or Engine(data_dir)
         self.collector = Collector(self.config, paused, stops, self.engine)
+        self.reach = self.collector.reach = Reach(self.engine)
         self.actions = Actions(self.config, paused, stops, self.journal, self.engine)
         self.push = Push(os.path.join(data_dir, "push.json"))
         self.notifier = Notifier(os.path.join(data_dir, "meldingen.json"), self.config, self.collector, self.push)
@@ -265,6 +267,7 @@ def main():
     app.engine.start()
     threading.Thread(target=app.merge_certs, daemon=True).start()
     threading.Thread(target=app.notifier.run, daemon=True).start()
+    threading.Thread(target=app.reach.run, daemon=True).start()
     threading.Thread(target=renew_loop, args=(app,), daemon=True).start()
     port = int(os.environ.get("PORT", 8080))
     log.info("Gate draait op poort %s", port)

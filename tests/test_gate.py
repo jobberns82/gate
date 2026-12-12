@@ -286,6 +286,23 @@ class EngineTest(unittest.TestCase):
         with self.assertRaises(ApiError):  # dezelfde naam twee keer
             self.engine.create_host(self.host())
 
+    def test_reach_needs_two_failures_and_recovers(self):
+        from app.reach import Reach
+        self.engine.create_host(self.host())
+        self.engine.create_host({"domain_names": ["oud.voorbeeld.nl"], "kind": "redirect", "redirect_to": "https://a.nl"})
+        up = {"value": False}
+        asked = []
+        reach = Reach(self.engine, probe=lambda *target: asked.append(target) or up["value"])
+        reach.round(now=100)
+        self.assertEqual(asked, [("http", "192.0.2.5", 8080)])  # een doorverwijzing heeft niets om te controleren
+        self.assertIsNone(reach.down("app.voorbeeld.nl"))
+        reach.round(now=160)
+        self.assertEqual(reach.down("app.voorbeeld.nl"), 100)
+        up["value"] = True
+        reach.round(now=220)
+        self.assertIsNone(reach.down("app.voorbeeld.nl"))
+        self.assertIsNone(reach.down("bestaat.niet"))
+
     def test_backup_roundtrip(self):
         from app import backup
         config = Config(os.path.join(self.folder.name, "config.json"))
@@ -644,6 +661,19 @@ class ActionTest(ServerTest):
 
     def writes(self):
         return [(m, p) for m, p in SEEN if m != "GET" and True]
+
+    def test_unreachable_app_shows_as_problem(self):
+        import time as _time
+        name = D["hosts"][0]["domain_names"][0]
+        self.app.reach.state = {name: {"fails": 1, "since": _time.time()}}
+        _, data = self.call("/api/overview")
+        self.assertFalse([p for s in data["services"] if s["host"] == name for p in s["problems"] if "reageert niet" in p["text"]])
+        self.app.reach.state = {name: {"fails": 2, "since": _time.time()}}
+        self.app.collector.clear()
+        _, data = self.call("/api/overview")
+        found = next(s for s in data["services"] if s["host"] == name)
+        self.assertTrue(found["down"])
+        self.assertIn("bad", [p["level"] for p in found["problems"]])
 
     def test_backup_download_and_restore(self):
         status, _ = self.call("/api/settings", {"domain": fake.DOMAIN})
@@ -1039,6 +1069,17 @@ class NotifyTest(unittest.TestCase):
         third = self.round()
         self.assertEqual(len(third), 1, third)
         self.assertIn("Geweigerde inlog: vreemd@example.com", third[0])
+
+    def test_unreachable_app_is_pushed_once(self):
+        import time as _time
+        self.app.notifier.set_types({"open": False})
+        self.round()
+        name = D["hosts"][0]["domain_names"][0]
+        self.app.reach.state = {name: {"fails": 2, "since": _time.time()}}
+        self.app.collector.clear()
+        texts = self.round()
+        self.assertTrue(any(f"{name} reageert niet meer" in t for t in texts), texts)
+        self.assertEqual(self.round(), [])
 
     def test_tunnel_waits_and_retries(self):
         self.app.notifier.set_types({"open": False})
