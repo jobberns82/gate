@@ -1,4 +1,4 @@
-"""Leest de draaiende containers uit Docker, zodat je er één kunt kiezen in plaats van een adres in te typen."""
+"""Leest de draaiende containers uit Docker, zodat een container te kiezen is in plaats van een adres in te typen."""
 import http.client, json, os, socket
 
 SOCKET = os.environ.get("DOCKER_SOCKET", "/var/run/docker.sock")

@@ -188,7 +188,7 @@ def make_handler(app):
                     raise ValueError("Ongeldig verzoek.")
                 if path == "/api/setup":
                     if not self.direct():
-                        return self.send(403, {"error": "Stel het wachtwoord in via het IP-adres van je server."})
+                        return self.send(403, {"error": "Stel het wachtwoord in via het IP-adres van de server."})
                     return self.send(200, {"ok": True}, cookie=app.auth.setup(body.get("password")))
                 if path == "/api/login":
                     return self.send(200, {"ok": True}, cookie=app.auth.login(body.get("password"), self.client()))

@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 1.10.2 (2026-12-13)
+
+- Alle teksten nagelopen: korter, zakelijker en algemeen geformuleerd, zonder persoonlijke aanspreekvormen
+- Tekst in de handleiding (README) op dezelfde manier aangepast
+
 ## 1.10.1 (2026-12-12)
 
 - De donkere modus is veel donkerder en intenser: bijna zwarte achtergrond met een blauwe ondertoon, donkere kaarten en velden

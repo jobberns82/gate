@@ -37,7 +37,7 @@
   <form id="loginForm">
     <input type="text" name="username" autocomplete="username" value="gate" hidden>
     <label>Wachtwoord<input name="password" type="password" autocomplete="current-password" required></label>
-    <label id="repeat" hidden>Herhaal het wachtwoord<input name="again" type="password" autocomplete="new-password"></label>
+    <label id="repeat" hidden>Herhaal wachtwoord<input name="again" type="password" autocomplete="new-password"></label>
     <button type="submit" class="primary">Inloggen</button>
     <p id="loginError" class="error" role="status"></p>
   </form>
@@ -64,7 +64,7 @@
     <div class="thead" aria-hidden="true"><span>Dienst</span><span class="cols"><span>Adres</span><span>Beveiliging</span><span>Doel</span></span><span></span></div>
     <div id="serviceList" class="services"></div>
   </div>
-  <p class="help">Klik op een regel voor de status van proxy, tunnel en DNS.</p>
+  <p class="help">Selecteer een regel voor de status van proxy, tunnel en DNS.</p>
   <div class="buttons emergency" id="emergency" hidden>
     <button type="button" class="primary" id="resumeButton" hidden>Alle externe toegang hervatten</button>
     <button type="button" class="danger small" id="stopButton">Noodstop: alle externe toegang stoppen</button>
@@ -83,7 +83,7 @@
 </section>
 
 <section id="log" data-page hidden>
-  <h3>Wijzigingen via Gate</h3>
+  <h3>Wijzigingen</h3>
   <div id="logList" class="card list"></div>
 </section>
 
@@ -91,14 +91,13 @@
 <div class="halves">
 <form id="form" class="card" autocomplete="off">
   <h4>Koppelingen</h4>
-  <p class="help">Wijzigingen worden alleen na bevestiging doorgevoerd.</p>
   <label>Domein<input name="domain" placeholder="voorbeeld.nl" autocapitalize="none"></label>
   <label>Cloudflare API-token<input name="cf_token" type="password" autocomplete="new-password"></label>
   <label>IP-adres van deze server<input name="server_ip" placeholder="192.168.1.10" inputmode="decimal" autocapitalize="none"></label>
-  <p class="help">Het adres waarop Gate bereikbaar is. Gebruik hetzelfde adres in je tunnelroutes en je thuis-DNS.</p>
+  <p class="help">Adres waarop Gate bereikbaar is. Gebruik hetzelfde adres in tunnelroutes en lokale DNS.</p>
   <label>E-mailadres voor certificaten<input name="cert_email" type="email" autocomplete="off"></label>
-  <p class="help">Let's Encrypt gebruikt dit adres voor waarschuwingen over certificaten.</p>
-  <label class="check"><input type="checkbox" name="acme_staging"> Testcertificaten gebruiken (Let's Encrypt staging)</label>
+  <p class="help">Voor waarschuwingen van Let's Encrypt.</p>
+  <label class="check"><input type="checkbox" name="acme_staging"> Testcertificaten (Let's Encrypt staging)</label>
   <div class="buttons"><button type="submit" class="primary">Opslaan en testen</button></div>
   <p id="saved" role="status"></p>
 </form>
@@ -115,11 +114,11 @@
       <li>Zone · Zone · Read</li>
       <li>Zone · DNS · <b>Edit</b></li>
     </ul>
-    <p class="help">Certificaten worden aangevraagd met de DNS-controle van Cloudflare. Er hoeft geen poort open te staan.</p>
+    <p class="help">Certificaten gebruiken de DNS-validatie van Cloudflare. Er is geen open poort nodig.</p>
   </div>
   <div class="card" id="ignoredCard" hidden>
     <h4>Containers zonder melding</h4>
-    <p class="help">Voor deze containers meldt Gate niet dat er geen toegang is ingesteld.</p>
+    <p class="help">Voor deze containers wordt ontbrekende toegang niet gemeld.</p>
     <div id="ignoredList"></div>
   </div>
   <div class="card">
@@ -132,19 +131,19 @@
       <label class="check"><input type="checkbox" name="cert"> Certificaat verloopt binnenkort</label>
       <label class="check"><input type="checkbox" name="down"> Dienst reageert niet meer</label>
       <label class="check"><input type="checkbox" name="success"> Geslaagde inlog</label>
-      <p class="help">De keuze geldt voor alle apparaten. Gate controleert elke twee minuten.</p>
+      <p class="help">Geldt voor alle apparaten. Controle elke twee minuten.</p>
     </div>
     <div class="buttons"><button type="button" id="pushToggle" class="primary" hidden>Inschakelen</button><button type="button" id="pushTest" class="secondary" hidden>Testmelding</button></div>
   </div>
   <div class="card" id="backupCard">
     <h4>Back-up</h4>
-    <p class="help">Bewaart je instellingen en proxy hosts in één bestand. Het wachtwoord en de Cloudflare-token zitten er niet in en blijven zoals ze zijn.</p>
+    <p class="help">Bevat de instellingen en proxy hosts, zonder wachtwoord en Cloudflare-token.</p>
     <div class="buttons"><button type="button" id="backupDownload" class="secondary">Back-up downloaden</button><button type="button" id="backupRestore" class="secondary">Terugzetten…</button></div>
     <input type="file" id="backupFile" accept=".json,application/json" hidden>
     <p id="backupState" role="status"></p>
   </div>
   <form class="card" id="passwordForm">
-    <h4>Inloggen bij Gate</h4>
+    <h4>Wachtwoord</h4>
     <input type="text" name="username" autocomplete="username" value="gate" hidden>
     <label>Huidig wachtwoord<input name="old" type="password" autocomplete="current-password" required></label>
     <label>Nieuw wachtwoord<input name="new" type="password" autocomplete="new-password" required></label>
