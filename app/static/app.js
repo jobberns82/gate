@@ -257,7 +257,7 @@ function askEdit(s) {
   }
   if (!proxy) {  // geen proxy host in Gate: dan valt hier alleen de externe toegang te regelen
     $("addFields").hidden = true; $("dialogOk").hidden = true;
-    $("dialogText").textContent = "Deze dienst heeft geen proxy host in Gate. Hier kun je alleen de externe toegang beheren.";
+    $("dialogText").textContent = "Geen proxy host in Gate. Alleen de externe toegang is te beheren.";
     return;
   }
   $("kindField").hidden = true;
@@ -277,7 +277,7 @@ function askEdit(s) {
   if (current && s.where === "home" && !proxy.others.length) options.push(["none", "Geen certificaat (alleen http)"]);
   setOptions(form.certificate, options, used ? current : "");
   $("sharedField").hidden = !proxy.others.length;
-  $("sharedText").textContent = `Dit geldt ook voor ${proxy.others.join(", ")}. Ik bevestig deze wijziging.`;
+  $("sharedText").textContent = `Geldt ook voor ${proxy.others.join(", ")}. Wijziging bevestigen.`;
 }
 
 function askCheck(s) {
@@ -288,7 +288,7 @@ function askCheck(s) {
 }
 
 const askStop = () => ask({ title: "Noodstop", ok: "Alle externe toegang stoppen", path: "stop", confirm: "stop",
-  text: `Alle tunnelroutes van ${data.domain} worden verwijderd, waarna het domein niet meer via de tunnel bereikbaar is. Intern blijft alles werken. De routes worden bewaard en kunnen worden hersteld.`,
+  text: `Alle tunnelroutes van ${data.domain} worden verwijderd. Extern is niets meer bereikbaar, intern blijft alles werken. De routes worden bewaard en kunnen worden hersteld.`,
   body: (f) => ({ confirm: f.confirm.value }) });
 const askResume = () => ask({ title: "Alle externe toegang hervatten", ok: "Hervatten", path: "resume", body: () => ({}),
   text: "De door de noodstop verwijderde routes worden hersteld. Afzonderlijk gestopte diensten blijven gestopt." });
@@ -306,7 +306,7 @@ $("backupFile").onchange = async () => {
     if (!backup || backup.format !== "gate-backup" || !Array.isArray(backup.hosts)) throw new Error("fout");
   } catch { $("backupState").textContent = "Dit is geen back-upbestand van Gate."; return; }
   ask({ title: "Back-up terugzetten", ok: "Terugzetten", path: "restore", body: () => ({ backup }),
-    text: `Alle ${backup.hosts.length} proxy hosts en de instellingen uit deze back-up (${(backup.created || "").slice(0, 10) || "onbekende datum"}) vervangen wat er nu staat. Gaat er iets mis, dan wordt alles teruggedraaid.` });
+    text: `${backup.hosts.length} proxy hosts en de instellingen uit deze back-up (${(backup.created || "").slice(0, 10) || "onbekende datum"}) vervangen de huidige configuratie. Bij een fout wordt alles teruggedraaid.` });
 };
 
 async function loadLog() {
@@ -422,7 +422,7 @@ function askLogin(s) {
     $("emailsField").hidden = false;
     durations(own ? "" : info.duration);
     $("sharedField").hidden = own || !info.shared.length;
-    $("sharedText").textContent = `Dit geldt ook voor ${info.shared.join(", ")}. Ik bevestig deze wijziging.`;
+    $("sharedText").textContent = `Geldt ook voor ${info.shared.join(", ")}. Wijziging bevestigen.`;
     $("dialogOk").textContent = own ? "Maken" : "Opslaan";
   };
   $("ownField").hidden = info.own;
@@ -567,7 +567,7 @@ async function start() {
     $("loginTitle").textContent = first ? "Welkom bij Gate" : "Inloggen";
     $("loginTitle").hidden = !first;
     $("loginHelp").textContent = !first ? "" : session.can_setup ? "Kies een wachtwoord van minstens 8 tekens."
-      : "Stel het wachtwoord thuis in, via het IP-adres van je server.";
+      : "Stel het wachtwoord in via het lokale netwerk, met het IP-adres van de server.";
     $("repeat").hidden = !first;
     $("loginForm").hidden = first && !session.can_setup;
     $("loginForm").querySelector("button").textContent = first ? "Wachtwoord instellen" : "Inloggen";
@@ -626,8 +626,8 @@ async function refreshPush() {
     const info = await api("/api/push");
     $("pushTypes").querySelectorAll("input").forEach((box) => { box.checked = info.types[box.name]; });
     $("pushTypes").hidden = false;
-    if (!window.isSecureContext) return pushState("Aanmelden kan alleen via een https-adres (je eigen domein), niet via het IP-adres.");
-    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return pushState("Hier niet mogelijk. Op een iPhone: zet Gate eerst op je beginscherm en open het daar.");
+    if (!window.isSecureContext) return pushState("Aanmelden vereist een https-adres, niet het IP-adres.");
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return pushState("Niet beschikbaar in deze browser. Op iPhone: voeg Gate toe aan het beginscherm en open de app daar.");
     const registration = await navigator.serviceWorker.register("/sw.js");
     subscription = await registration.pushManager.getSubscription();
     // Na bijvoorbeeld een nieuwe datamap kent de server dit apparaat niet meer.
@@ -646,14 +646,14 @@ $("pushToggle").addEventListener("click", async () => {
       await subscription.unsubscribe();
     } else {
       // Eerst toestemming vragen: de iPhone eist dat dit direct op de tik volgt.
-      if ((await Notification.requestPermission()) !== "granted") return pushState("Meldingen zijn niet toegestaan. Pas dit aan bij de instellingen van je apparaat.", true);
+      if ((await Notification.requestPermission()) !== "granted") return pushState("Meldingen zijn geblokkeerd. Sta ze toe in de apparaatinstellingen.", true);
       const registration = await navigator.serviceWorker.ready;
       const { key } = await api("/api/push");
       const created = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
       await api("/api/push/subscribe", { subscription: created });
     }
     await refreshPush();
-  } catch (e) { pushState(e.message || "Dat is niet gelukt.", true); }
+  } catch (e) { pushState(e.message || "Mislukt.", true); }
 });
 $("pushTest").addEventListener("click", async () => {
   try { await api("/api/push/test", { endpoint: subscription.endpoint }); pushState("Testmelding verstuurd."); }

@@ -9,13 +9,13 @@ SECRETS = ("cf_token",)
 def _domain(value):
     value = value.lower().strip(".")
     if value and not re.fullmatch(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}", value):
-        raise ValueError("Vul je domein in als voorbeeld.nl, zonder https://.")
+        raise ValueError("Vul het domein in als voorbeeld.nl, zonder https://.")
     return value
 
 
 def _server_ip(value):
     if value and not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", value):
-        raise ValueError("Vul het IP-adres van je server in, bijvoorbeeld 192.168.1.10.")
+        raise ValueError("Vul het IP-adres van de server in, bijvoorbeeld 192.168.1.10.")
     return value
 
 

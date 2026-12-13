@@ -10,7 +10,7 @@ lokale netwerk bereikbaar. Het vervangt Nginx Proxy Manager.
 - Kies een draaiende container uit de lijst. Naam, adres en poort worden uit Docker overgenomen
 - Certificaat: automatisch, een bestaand certificaat of geen (alleen intern)
 - Vinkje voor extern bereikbaar: Gate maakt dan ook het DNS-record en de tunnelroute
-- Een container die draait zonder toegang geeft een melding. Met "Niet nodig" haal je die melding weg
+- Een container die draait zonder toegang geeft een melding. Met "Niet nodig" verdwijnt die melding
 
 ### Reverse proxy (Nginx)
 
@@ -31,15 +31,15 @@ lokale netwerk bereikbaar. Het vervangt Nginx Proxy Manager.
 - Waarschuwing bij een dienst zonder (of met een open) toegangscontrole
 - Externe toegang per dienst stoppen en hervatten, noodstop voor alles
 - Controleknop per dienst, logboek van alle wijzigingen, pushmeldingen
-- Zonder volledige toegangscontrole zet Gate niets open, tenzij je dat apart aanvinkt.
+- Zonder volledige toegangscontrole zet Gate niets open, tenzij dit apart wordt aangevinkt.
   Mislukt een stap, dan draait Gate de eerdere stappen terug. Bestaande proxy hosts en DNS-records worden niet overschreven
 
 ## Installeren op ZimaOS
 
 1. Wacht tot de GitHub Action "Docker image" groen is en zet bij GitHub het pakket `gate` op *Public*.
 2. ZimaOS: App Store, Custom Install, Import, en plak `docker-compose.yml`.
-3. Open `http://<ip-van-je-server>:8197` en kies een wachtwoord.
-4. Vul bij Instellingen je domein, het Cloudflare-token, het IP-adres van je server en een e-mailadres voor certificaten in.
+3. Open `http://<ip-van-de-server>:8197` en kies een wachtwoord.
+4. Vul bij Instellingen het domein, het Cloudflare-token, het IP-adres van de server en een e-mailadres voor certificaten in.
 
 ## Cloudflare API-token
 
@@ -52,14 +52,14 @@ lokale netwerk bereikbaar. Het vervangt Nginx Proxy Manager.
 | Zone    | Zone                      | Read   |
 | Zone    | DNS                       | Edit   |
 
-Beperk het token tot je eigen account en domein. Het recht Zone DNS Edit is ook nodig voor de certificaten.
+Beperk het token tot het eigen account en domein. Het recht Zone DNS Edit is ook nodig voor de certificaten.
 
 ## Goed om te weten
 
 - Zet Gate **niet** in de tunnel. Verzoeken via Cloudflare worden geweigerd.
 - Gate leest Docker via `/var/run/docker.sock` en gebruikt alleen de lijst met containers. Een koppeling met
-  de Docker-socket geeft in principe veel macht, ook als je hem als alleen-lezen koppelt. Laat daarom alleen Gate zelf
-  er bij, en houd Gate lokaal.
+  de Docker-socket geeft in principe veel macht, ook als deze alleen-lezen is gekoppeld. Geef daarom alleen Gate zelf
+  toegang en houd Gate lokaal.
 - Token en wachtwoord staan in `/DATA/AppData/gate`, alleen leesbaar voor de container, niet versleuteld.
   Certificaten staan in `/DATA/AppData/gate/letsencrypt`. Maak een back-up van deze map.
 - Wachtwoord kwijt: verwijder `/DATA/AppData/gate/auth.json` en herstart de container.

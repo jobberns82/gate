@@ -411,7 +411,7 @@ class Actions:
             run.note(f"Let op: {why.lower()} deze naam, dus de dienst is mogelijk ook extern bereikbaar.")
         self._certify(run, world, host, name)
         run.do("Proxy host aangemaakt", lambda: world.engine.create_host(host), world.engine.delete_host)
-        run.note(f"Werkt de naam intern nog niet? Laat {name} in je thuis-DNS (zoals AdGuard Home) "
+        run.note(f"Werkt de naam intern nog niet? Laat {name} in de lokale DNS (zoals AdGuard Home) "
                  f"naar {world.proxy_ip} wijzen.", "ok")
 
     def _add_outside(self, run, body, world, name):
@@ -592,7 +592,7 @@ class Actions:
         host = found[0]
         others = [d for d in host.get("domain_names") or [] if d.lower() != name]
         if others and body.get("shared_ok") is not True:
-            raise Stop(f"Dit geldt ook voor {', '.join(others)}. Vink aan dat dit de bedoeling is.")
+            raise Stop(f"Dit geldt ook voor {', '.join(others)}. Bevestig de wijziging.")
         kind = host.get("kind") or "proxy"
         if kind == "dead":
             raise Stop("Een 404-pagina heeft niets om te bewerken.")
@@ -708,7 +708,7 @@ class Actions:
         if info["mode"] != "edit":
             raise Stop("Deze toegangscontrole heeft eigen instellingen. Pas die in Cloudflare aan.")
         if info["shared"] and body.get("shared_ok") is not True:
-            raise Stop(f"Dit geldt ook voor {', '.join(info['shared'])}. Vink aan dat dit de bedoeling is.")
+            raise Stop(f"Dit geldt ook voor {', '.join(info['shared'])}. Bevestig de wijziging.")
         length = body.get("duration") or info["duration"]
         if length != info["duration"]:
             duration(length)
