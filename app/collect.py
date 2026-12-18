@@ -103,8 +103,8 @@ class Collector:
             for service in services:
                 since = reach.down(service["host"]) if reach else None
                 if since:
-                    moment = time.strftime("%H:%M", time.localtime(since))
-                    service["problems"].append({"level": "bad", "text": f"De app reageert niet (sinds {moment})."})
+                    moment, why = time.strftime("%H:%M", time.localtime(since)), reach.reason(service["host"])
+                    service["problems"].append({"level": "bad", "text": f"De app reageert niet (sinds {moment}){': ' + why if why else ''}."})
                     service["down"] = True
             return {"tunnels": tunnels, "services": services, "certificates": certs,
                     "logins": None if data["logins"] is None else overview.logins(data["logins"]),
