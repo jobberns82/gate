@@ -1,9 +1,6 @@
 import copy, json, os, tempfile, threading, unittest, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
-
-import sqlite3
-
 from unittest import mock
 
 import fake
@@ -294,7 +291,7 @@ class EngineTest(unittest.TestCase):
         asked = []
         reach = Reach(self.engine, probe=lambda *target: asked.append(target) or up["value"])
         reach.round(now=100)
-        self.assertEqual(asked, [("http", "192.0.2.5", 8080)])  # een doorverwijzing heeft niets om te controleren
+        self.assertEqual(asked, [("app.voorbeeld.nl", False)])  # zonder certificaat via http; een doorverwijzing telt niet mee
         self.assertIsNone(reach.down("app.voorbeeld.nl"))
         reach.round(now=160)
         self.assertEqual(reach.down("app.voorbeeld.nl"), 100)

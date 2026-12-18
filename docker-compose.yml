@@ -6,14 +6,10 @@ services:
     restart: unless-stopped
     environment:
       TZ: Europe/Amsterdam
-      # Testopstelling naast je oude reverse proxy: dezelfde poorten als hieronder, links van de dubbele punt.
-      # Bij de overstap naar 80 en 443 haal je deze twee regels weg.
-      GATE_HTTP_PORT: "8081"
-      GATE_HTTPS_PORT: "8444"
     ports:
-      - "8081:80"      # overstap: "80:80"
-      - "8444:443"     # overstap: "443:443"
-      - "8197:8080"    # Gate zelf, alleen thuis
+      - "80:80"
+      - "443:443"
+      - "8197:8080"    # beheerpagina van Gate, alleen via het lokale netwerk
     volumes:
       - /DATA/AppData/gate:/data
       - /var/run/docker.sock:/var/run/docker.sock:ro

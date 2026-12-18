@@ -3,7 +3,7 @@
 Zo is geen poort naar buiten nodig, ook niet voor diensten die alleen thuis bereikbaar zijn.
 """
 import logging, os, re, shutil, subprocess, threading, zlib
-from datetime import datetime, timezone
+from datetime import timezone
 
 from cryptography import x509
 from cryptography.x509.oid import ExtensionOID
