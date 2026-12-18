@@ -3,7 +3,6 @@
 Volgorde: bij openzetten komt de tunnelroute als laatste, bij sluiten als eerste.
 """
 import copy, ipaddress, json, logging, os, re, threading
-from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 from . import backup, check, ports

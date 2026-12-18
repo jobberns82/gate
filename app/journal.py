@@ -1,5 +1,5 @@
 """Logboek van wat er via Gate is gewijzigd."""
-import json, logging, os, threading
+import json, logging, threading
 from datetime import datetime, timezone
 
 from .auth import write_private

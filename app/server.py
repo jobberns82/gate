@@ -44,31 +44,26 @@ class App:
         self.push = Push(os.path.join(data_dir, "push.json"))
         self.notifier = Notifier(os.path.join(data_dir, "meldingen.json"), self.config, self.collector, self.push)
 
+    def merge_certs(self):
+        """Op de achtergrond: losse certificaten van hosts in het domein samenvoegen tot één wildcard."""
+        try:
+            done = self.engine.merge_certs(self.config.get())
+            if done:
+                log.info("Certificaten samengevoegd tot één wildcard: %s", ", ".join(done))
+                self.collector.clear()
+        except Exception:
+            log.exception("Certificaten samenvoegen mislukt")
 
-def _merge(self):
-    """Op de achtergrond: losse certificaten van hosts in het domein samenvoegen tot één wildcard."""
-    try:
-        done = self.engine.merge_certs(self.config.get())
-        if done:
-            log.info("Certificaten samengevoegd tot één wildcard: %s", ", ".join(done))
-            self.collector.clear()
-    except Exception:
-        log.exception("Certificaten samenvoegen mislukt")
+    def replace_test_certs(self):
+        """Op de achtergrond: testcertificaten door echte vervangen, nadat het testen klaar is."""
+        try:
+            done = self.engine.replace_test_certs(self.config.get())
+            if done:
+                log.info("Testcertificaten vervangen: %s", ", ".join(done))
+                self.collector.clear()
+        except Exception:
+            log.exception("Testcertificaten vervangen mislukt")
 
-
-def _replace(self):
-    """Op de achtergrond: testcertificaten door echte vervangen, nadat het testen klaar is."""
-    try:
-        done = self.engine.replace_test_certs(self.config.get())
-        if done:
-            log.info("Testcertificaten vervangen: %s", ", ".join(done))
-            self.collector.clear()
-    except Exception:
-        log.exception("Testcertificaten vervangen mislukt")
-
-
-App.replace_test_certs = _replace
-App.merge_certs = _merge
 
 
 def make_handler(app):
