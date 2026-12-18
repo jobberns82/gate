@@ -1,5 +1,9 @@
 # Wijzigingen
 
+## 1.10.3 (2026-12-18)
+
+- De melding dat een app niet reageert noemt nu de reden: geen antwoord binnen 6 seconden, verbinding geweigerd of de foutcode
+
 ## 1.10.2 (2026-12-13)
 
 - Alle teksten nagelopen: korter, zakelijker en algemeen geformuleerd, zonder persoonlijke aanspreekvormen
