@@ -118,7 +118,7 @@ class Collector:
             if data.get("containers") is not None else None
         for container in result["containers"] or []:
             container["ignored"] = container["name"] in cfg["ignored"]
-            if not container["covered"] and not container["ignored"] and cfg["server_ip"]:
+            if container["ports"] and not container["covered"] and not container["ignored"] and cfg["server_ip"]:
                 result["attention"].append({"level": "warn", "title": container["name"], "container": container["name"],
                                             "text": "Draait zonder toegang. Er is geen reverse proxy ingesteld."})
         result["stopped"] = len(self.stops.names())

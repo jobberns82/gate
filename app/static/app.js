@@ -323,6 +323,7 @@ async function loadLog() {
 function containerChoice(form, service, container, certificates) {
   const choices = [];
   for (const c of [...(data.containers || [])].sort((a, b) => Number(a.covered) - Number(b.covered) || a.name.localeCompare(b.name))) {
+    if (!c.ports.length) choices.push({ c, p: { address: c.address, port: "" }, label: `${c.name} · poort zelf invullen` });
     for (const p of c.ports) choices.push({ c, p, label: `${c.name}${c.ports.length > 1 ? ` (poort ${p.port})` : ""}${c.covered ? " · heeft al toegang" : ""}` });
   }
   $("containerField").hidden = Boolean(service) || !choices.length;
