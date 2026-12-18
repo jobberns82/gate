@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 1.10.4 (2026-12-18)
+
+- Containers op het hostnetwerk staan nu ook in de lijst bij Dienst toevoegen; de poort wordt zelf ingevuld
+- Voor die containers komt geen melding dat er geen toegang is
+
 ## 1.10.3 (2026-12-18)
 
 - De melding dat een app niet reageert noemt nu de reden: geen antwoord binnen 6 seconden, verbinding geweigerd of de foutcode
