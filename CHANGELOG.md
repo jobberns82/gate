@@ -1,5 +1,9 @@
 # Wijzigingen
 
+## 1.11.1 (2026-12-19)
+
+- Geen balk meer achter naam en menu.
+
 ## 1.11.0 (2026-12-19)
 
 - Nieuwe stijl in de lijn van glassOS: zachte kleurenachtergrond, doorzichtige vlakken met ronde hoeken, zwevende menubalk zonder rand, licht en donker.

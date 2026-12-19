@@ -172,3 +172,5 @@ h1 { font-weight:650; letter-spacing:-.01em; text-transform:none; font-size:1.3r
 .filters { border-radius:12px; } .filters button { border-radius:9px; } .filters button.on { background:var(--field); }
 .primary, .add { background:var(--accent); color:var(--onaccent); }
 @media (min-width: 900px) { header #tabs, header.open #tabs { background:none; border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; border-radius:0; } }
+/* geen balk achter naam en menu (sinds 1.11.1) */
+header { position:relative; top:0; background:none; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
