@@ -1,5 +1,9 @@
 # Wijzigingen
 
+## 1.11.0 (2026-12-19)
+
+- Nieuwe stijl in de lijn van glassOS: zachte kleurenachtergrond, doorzichtige vlakken met ronde hoeken, zwevende menubalk zonder rand, licht en donker.
+
 ## 1.10.2 (2026-12-13)
 
 - Alle teksten nagelopen: korter, zakelijker en algemeen geformuleerd, zonder persoonlijke aanspreekvormen

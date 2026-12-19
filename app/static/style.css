@@ -149,3 +149,26 @@ header .right.login-uit #theme { display:none; }
   .details > a { display:none; } .details > * { margin:0; } .details .chips { order:-1; width:340px; }
   .details .buttons { margin-left:auto; }
 }
+
+/* ---------- glasstijl zoals glassOS (sinds 1.11.0) ---------- */
+:root { --blob1:#a8d8ff; --blob2:#cdbcff; --blob3:#b9efdc; --menu:rgba(250,251,255,.78); --edge:rgba(255,255,255,.75); --shadow:0 8px 30px rgba(31,45,80,.09);
+  --bg:#e9edf6; --card:rgba(255,255,255,.55); --line:rgba(23,32,46,.09); --text:#17202e; --soft:#5d6b80; --field:rgba(255,255,255,.7); --accent:#4f62e8; --onaccent:#fff;
+  --green:#1f9d68; --orange:#a86a00; --red:#d33a4a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --blob1:#173d66; --blob2:#35266b; --blob3:#0f4a45; --menu:rgba(26,32,48,.72); --edge:rgba(255,255,255,.09); --shadow:0 10px 34px rgba(0,0,0,.35);
+  --bg:#0c101b; --card:rgba(24,30,46,.55); --line:rgba(255,255,255,.08); --text:#e7ecf5; --soft:#93a0b6; --field:rgba(8,12,22,.45); --accent:#8b9bff; --onaccent:#0c101b;
+  --green:#4fd39a; --orange:#f0b44c; --red:#ff6b78; } }
+:root[data-theme="dark"] {
+  --blob1:#173d66; --blob2:#35266b; --blob3:#0f4a45; --menu:rgba(26,32,48,.72); --edge:rgba(255,255,255,.09); --shadow:0 10px 34px rgba(0,0,0,.35);
+  --bg:#0c101b; --card:rgba(24,30,46,.55); --line:rgba(255,255,255,.08); --text:#e7ecf5; --soft:#93a0b6; --field:rgba(8,12,22,.45); --accent:#8b9bff; --onaccent:#0c101b;
+  --green:#4fd39a; --orange:#f0b44c; --red:#ff6b78; }
+html { min-height:100%; background:radial-gradient(60vw 50vh at 8% 0%, var(--blob1), transparent 70%), radial-gradient(55vw 55vh at 100% 15%, var(--blob2), transparent 70%), radial-gradient(60vw 50vh at 45% 100%, var(--blob3), transparent 70%), var(--bg); background-attachment:fixed; }
+body { font-family:'Inter', system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { position:sticky; top:10px; z-index:30; margin:10px 0 20px; padding:6px 14px; min-height:56px; background:var(--menu); border:0; border-radius:18px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(20px) saturate(140%); backdrop-filter:blur(20px) saturate(140%); }
+h1 { font-weight:650; letter-spacing:-.01em; text-transform:none; font-size:1.3rem; }
+:is(.card, .table, nav, dialog, .filters) { background:var(--card); border:1px solid var(--edge); border-radius:16px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(20px) saturate(140%); backdrop-filter:blur(20px) saturate(140%); }
+.table, .card.list { border-top:1px solid var(--edge); }
+:is(.icon-button, .menu, .filters button, nav button, .toolbar .searchbox input, .primary, .secondary, .danger, .add, .where, .chip, input:not([type=checkbox]), textarea, select) { border-radius:10px; }
+.filters { border-radius:12px; } .filters button { border-radius:9px; } .filters button.on { background:var(--field); }
+.primary, .add { background:var(--accent); color:var(--onaccent); }
+@media (min-width: 900px) { header #tabs, header.open #tabs { background:none; border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; border-radius:0; } }
