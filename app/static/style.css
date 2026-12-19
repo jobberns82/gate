@@ -174,3 +174,9 @@ h1 { font-weight:650; letter-spacing:-.01em; text-transform:none; font-size:1.3r
 @media (min-width: 900px) { header #tabs, header.open #tabs { background:none; border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; border-radius:0; } }
 /* geen balk achter naam en menu (sinds 1.11.1) */
 header { position:relative; top:0; background:none; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
+/* uitlijning: naam en menu op één lijn met de inhoud (sinds 1.11.2) */
+header { padding-left:0; padding-right:0; }
+.title { gap:4px; } .title img { margin-left:-6px; }
+.table .service, .table .card, .card.list .row { background:none; border:0; border-top:1px solid var(--line); border-radius:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
+.table .service:first-child, .table .card:first-child { border-top:0; }
+@media (min-width: 900px) { header #tabs button { border-radius:0; } header #tabs button.active { background:none; } }

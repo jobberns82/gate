@@ -1,5 +1,9 @@
 # Wijzigingen
 
+## 1.11.2 (2026-12-19)
+
+- Logo, naam en menu staan op één lijn met de inhoud; rechte streep onder het actieve tabblad; de rijen in de lijst zijn niet meer elk een eigen kader.
+
 ## 1.11.1 (2026-12-19)
 
 - Geen balk meer achter naam en menu.
