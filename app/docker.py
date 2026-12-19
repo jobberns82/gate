@@ -32,7 +32,7 @@ def read(path=SOCKET):
 
 
 def containers(raw, server_ip):
-    """Per container: naam, welke poorten bereikbaar zijn en welk adres daarbij hoort."""
+    """Per container: naam, welke poorten bereikbaar zijn en welk adres daarbij hoort. Containers op het hostnetwerk staan er zonder poort bij."""
     result = []
     for item in raw or []:
         name = ((item.get("Names") or ["/"])[0]).lstrip("/")
@@ -50,9 +50,10 @@ def containers(raw, server_ip):
                 if address and port.get("Type") == "tcp" and port.get("PrivatePort"):
                     ports[port["PrivatePort"]] = {"port": port["PrivatePort"], "private": port["PrivatePort"],
                                                   "address": address}
-        if ports:
+        host_mode = (item.get("HostConfig") or {}).get("NetworkMode") == "host"
+        if ports or (host_mode and server_ip):  # hostnetwerk: Docker kent de poort niet, het adres is dat van de server
             result.append({"name": name, "image": (item.get("Image") or "").split("@")[0],
-                           "ports": sorted(ports.values(), key=lambda p: p["port"])})
+                           "ports": sorted(ports.values(), key=lambda p: p["port"]), "address": server_ip if not ports else None})
     return sorted(result, key=lambda c: c["name"].lower())
 
 

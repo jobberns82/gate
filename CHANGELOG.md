@@ -6,7 +6,24 @@
 
 ## 1.11.0 (2026-12-19)
 
-- Nieuwe stijl in de lijn van glassOS: zachte kleurenachtergrond, doorzichtige vlakken met ronde hoeken, zwevende menubalk zonder rand, licht en donker.
+- Nieuwe stijl in de lijn van glassOS: zachte kleurenachtergrond, doorzichtige vlakken met ronde hoeken, zwevende menubalk, licht en donker.
+
+## 1.10.5 (2026-12-18)
+
+- Bereikbaarheidscontrole loopt nu via de eigen reverse proxy, dezelfde weg als een bezoeker. Geen valse meldingen meer door verschillen in https-afhandeling (zoals SSLError bij Files en MyPad)
+- Reden bij uitval in gewone taal: geen verbinding met de app, app niet op tijd, tijdelijk niet beschikbaar
+- Geen meldingen per dienst als de reverse proxy zelf niet draait
+- docker-compose.yml en README bijgewerkt naar de standaardpoorten 80 en 443
+- Code opgeruimd: ongebruikte imports weg, achtergrondtaken netjes in de app-klasse
+
+## 1.10.4 (2026-12-18)
+
+- Containers op het hostnetwerk staan nu ook in de lijst bij Dienst toevoegen; de poort wordt zelf ingevuld
+- Voor die containers komt geen melding dat er geen toegang is
+
+## 1.10.3 (2026-12-18)
+
+- De melding dat een app niet reageert noemt nu de reden: geen antwoord binnen 6 seconden, verbinding geweigerd of de foutcode
 
 ## 1.10.2 (2026-12-13)
 

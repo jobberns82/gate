@@ -1,9 +1,6 @@
 import copy, json, os, tempfile, threading, unittest, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
-
-import sqlite3
-
 from unittest import mock
 
 import fake
@@ -294,7 +291,7 @@ class EngineTest(unittest.TestCase):
         asked = []
         reach = Reach(self.engine, probe=lambda *target: asked.append(target) or up["value"])
         reach.round(now=100)
-        self.assertEqual(asked, [("http", "192.0.2.5", 8080)])  # een doorverwijzing heeft niets om te controleren
+        self.assertEqual(asked, [("app.voorbeeld.nl", False)])  # zonder certificaat via http; een doorverwijzing telt niet mee
         self.assertIsNone(reach.down("app.voorbeeld.nl"))
         reach.round(now=160)
         self.assertEqual(reach.down("app.voorbeeld.nl"), 100)
@@ -544,15 +541,17 @@ class DockerTest(unittest.TestCase):
         {"Names": ["/gate"], "State": "running", "Ports": [{"Type": "tcp", "PrivatePort": 8080, "PublicPort": 8197}]},
         {"Names": ["/oud"], "State": "exited", "Ports": [{"Type": "tcp", "PrivatePort": 80, "PublicPort": 81}]},
         {"Names": ["/db"], "State": "running", "Ports": []},
+        {"Names": ["/dock"], "State": "running", "Ports": [], "HostConfig": {"NetworkMode": "host"}},
         {"Names": ["/intern"], "State": "running", "Ports": [{"Type": "tcp", "PrivatePort": 3000}],
          "NetworkSettings": {"Networks": {"bridge": {"IPAddress": "172.17.0.9"}}}},
     ]
 
     def test_lists_running_containers_with_a_usable_address(self):
         found = docker.containers(self.RAW, "192.0.2.5")
-        self.assertEqual([c["name"] for c in found], ["fotos", "intern"])
-        self.assertEqual(found[0]["ports"], [{"port": 2342, "private": 2342, "address": "192.0.2.5"}])
-        self.assertEqual(found[1]["ports"][0]["address"], "172.17.0.9")
+        self.assertEqual([c["name"] for c in found], ["dock", "fotos", "intern"])
+        self.assertEqual((found[0]["ports"], found[0]["address"]), ([], "192.0.2.5"))  # hostnetwerk: poort onbekend
+        self.assertEqual(found[1]["ports"], [{"port": 2342, "private": 2342, "address": "192.0.2.5"}])
+        self.assertEqual(found[2]["ports"][0]["address"], "172.17.0.9")
         self.assertEqual(docker.containers(None, "x"), [])
         self.assertIsNone(docker.read("/bestaat/niet"))
 
@@ -560,8 +559,8 @@ class DockerTest(unittest.TestCase):
         found = docker.containers(self.RAW, "192.0.2.5")
         hosts = [{"domain_names": ["foto.voorbeeld.nl"], "forward_host": "192.0.2.5", "forward_port": 2342}]
         docker.coverage(found, hosts)
-        self.assertEqual([(c["name"], c["covered"]) for c in found], [("fotos", True), ("intern", False)])
-        self.assertEqual(found[0]["hosts"], ["foto.voorbeeld.nl"])
+        self.assertEqual([(c["name"], c["covered"]) for c in found], [("dock", False), ("fotos", True), ("intern", False)])
+        self.assertEqual(found[1]["hosts"], ["foto.voorbeeld.nl"])
 
 
 class ServerTest(unittest.TestCase):

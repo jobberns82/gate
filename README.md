@@ -34,10 +34,10 @@ lokale netwerk bereikbaar. Het vervangt Nginx Proxy Manager.
 - Zonder volledige toegangscontrole zet Gate niets open, tenzij dit apart wordt aangevinkt.
   Mislukt een stap, dan draait Gate de eerdere stappen terug. Bestaande proxy hosts en DNS-records worden niet overschreven
 
-## Installeren op ZimaOS
+## Installeren
 
 1. Wacht tot de GitHub Action "Docker image" groen is en zet bij GitHub het pakket `gate` op *Public*.
-2. ZimaOS: App Store, Custom Install, Import, en plak `docker-compose.yml`.
+2. Start `docker-compose.yml` met Docker Compose (of via Custom Install in ZimaOS). Poort 80 en 443 moeten vrij zijn.
 3. Open `http://<ip-van-de-server>:8197` en kies een wachtwoord.
 4. Vul bij Instellingen het domein, het Cloudflare-token, het IP-adres van de server en een e-mailadres voor certificaten in.
 
