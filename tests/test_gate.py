@@ -393,7 +393,7 @@ class EngineTest(unittest.TestCase):
         folder, found = os.path.join(self.folder.name, "nginx", "hosts"), []
 
         def nginx(*args):  # de hostnaam "nas" is (nog) niet te vinden
-            texts = [Path(folder, n).read_text(encoding="utf-8") for n in os.listdir(folder)]
+            texts = [f.read_text(encoding="utf-8") for f in Path(self.folder.name, "nginx", "proef").iterdir()]
             return bool(found) or not any("http://nas:" in t for t in texts), "host not found in upstream"
         self.engine.run = nginx
         self.engine._load()

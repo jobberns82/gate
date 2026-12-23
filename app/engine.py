@@ -1,7 +1,7 @@
 """De eigen reverse proxy van Gate: proxy hosts bewaren, Nginx-config schrijven en Nginx herladen.
 
-Elke wijziging wordt eerst met `nginx -t` gecontroleerd. Keurt Nginx de config af, dan zet Gate
-de vorige werkende config terug en blijft alles draaien zoals het was.
+Elke wijziging wordt eerst met `nginx -t` gecontroleerd in een aparte map (proef/). Pas na goedkeuring
+komt de config in de map die Nginx echt gebruikt (hosts/). Daar staat dus altijd een werkende config.
 """
 import json, logging, os, re, shutil, subprocess, threading
 
@@ -31,7 +31,7 @@ http {{
     proxy_send_timeout 3600s;
     map $http_upgrade $connection_upgrade {{ default upgrade; '' close; }}
     server {{ listen 80 default_server; return 444; }}
-    include {root}/hosts/*.conf;
+    include {root}/{folder}/*.conf;
 }}
 """
 
@@ -200,8 +200,13 @@ class Engine:
                     self._modern = tuple(int(x) for x in match.groups()) >= (1, 25, 1)
         return self._modern
 
-    def _write(self, hosts):
-        folder = os.path.join(self.root, "hosts")
+    def _accepts(self, hosts):
+        """Controleert een config zonder de draaiende config aan te raken. Geeft (goed, uitleg)."""
+        self._write(hosts, "proef")
+        return self.run("-t")
+
+    def _write(self, hosts, folder="hosts"):
+        folder = os.path.join(self.root, folder)
         os.makedirs(folder, exist_ok=True)
         for old in os.listdir(folder):
             os.remove(os.path.join(folder, old))
@@ -209,33 +214,31 @@ class Engine:
             with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
                 f.write(text)
 
-    def _main(self):
+    def _main(self, folder="hosts"):
         os.makedirs(os.path.join(self.root, "run"), exist_ok=True)
-        path = os.path.join(self.root, "nginx.conf")
+        path = os.path.join(self.root, "nginx.conf" if folder == "hosts" else f"{folder}.conf")
         with open(path, "w", encoding="utf-8") as f:
-            f.write(MAIN.format(root=self.root, run=os.path.join(self.root, "run")))
+            f.write(MAIN.format(root=self.root, run=os.path.join(self.root, "run"), folder=folder))
         return path
 
     def _run(self, *args):
         """Voert nginx uit. Zonder nginx (bijvoorbeeld bij testen) wordt de controle overgeslagen."""
         if shutil.which("nginx") is None:
             return True, ""
-        done = subprocess.run(["nginx", "-c", self._main(), *args], capture_output=True, text=True, timeout=30)
+        done = subprocess.run(["nginx", "-c", self._main("proef" if "-t" in args else "hosts"), *args], capture_output=True, text=True, timeout=30)
         return done.returncode == 0, (done.stderr or done.stdout).strip()
 
     def _apply(self, hosts):
-        """Schrijft, controleert en herlaadt. Bij een fout is er niets veranderd."""
+        """Controleert, schrijft en herlaadt. Bij een fout is er niets veranderd."""
         old, refused = self.hosts, set()
-        self._write(hosts)
-        ok, why = self.run("-t")
+        ok, why = self._accepts(hosts)
         if not ok and self.refused:  # een al geweigerde host mag een andere wijziging niet tegenhouden
             refused = {h["id"] for h in hosts if h["id"] in self.refused and h in old}
-            self._write([h for h in hosts if h["id"] not in refused])
-            ok, why = self.run("-t")
+            ok, why = self._accepts([h for h in hosts if h["id"] not in refused])
         if not ok:
-            self._write([h for h in old if h["id"] not in self.refused])
             log.warning("Nginx weigerde de config: %s", why)
             raise ApiError("Nginx weigert deze instelling. Er is niets gewijzigd.")
+        self._write([h for h in hosts if h["id"] not in refused])
         self.hosts, self.refused = hosts, refused
         write_private(self.path, {"hosts": hosts})
         self.reload()
@@ -264,34 +267,29 @@ class Engine:
                 return
             self.process = subprocess.Popen(["nginx", "-c", self._main(), "-g", "daemon off;"])
 
-    def _load(self):
-        """Schrijft de config voor alle hosts die Nginx accepteert. Eén foute host legt de rest niet plat.
+    def _find_refused(self):
+        """De nummers van de hosts die Nginx weigert. Zo legt één foute host de rest niet plat.
 
         Dat gebeurt bijvoorbeeld als de hostnaam van een app bij het opstarten nog niet te vinden is.
         """
-        self._write(self.hosts)
-        ok, why = self.run("-t")
-        self.refused = set()
-        if ok:
-            return
-        log.error("Nginx weigert de opgeslagen config: %s", why)
-        for host in self.hosts:
-            self._write([host])
-            if not self.run("-t")[0]:
-                self.refused.add(host["id"])
+        ok, why = self._accepts(self.hosts)
+        refused = set() if ok else {h["id"] for h in self.hosts if not self._accepts([h])[0]}
+        if not ok and refused != self.refused:
+            log.error("Nginx weigert een deel van de opgeslagen config: %s", why)
+        if not ok and not self._accepts([h for h in self.hosts if h["id"] not in refused])[0]:
+            refused = {h["id"] for h in self.hosts}  # ligt niet aan één host: liever zonder diensten starten dan niet
+        return refused
+
+    def _load(self):
+        self.refused = self._find_refused()
         self._write([h for h in self.hosts if h["id"] not in self.refused])
-        if not self.run("-t")[0]:  # ligt niet aan één host: liever zonder diensten starten dan helemaal niet
-            self.refused = {h["id"] for h in self.hosts}
-            self._write([])
 
     def retry(self):
         """Probeert eerder geweigerde hosts opnieuw, bijvoorbeeld als hun hostnaam inmiddels wel te vinden is."""
         with self.lock:
-            before = self.refused
-            if before:
+            if self.refused and self._find_refused() != self.refused:
                 self._load()
-                if self.refused != before:
-                    self.reload()
+                self.reload()
 
     def replace_test_certs(self, config):
         """Vervangt testcertificaten door echte en herlaadt Nginx als er iets veranderd is."""
