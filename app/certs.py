@@ -2,7 +2,7 @@
 
 Zo is geen poort naar buiten nodig, ook niet voor diensten die alleen thuis bereikbaar zijn.
 """
-import logging, os, re, shutil, subprocess, threading, zlib
+import logging, os, re, shutil, subprocess, threading, time, zlib
 from datetime import timezone
 
 from cryptography import x509
@@ -11,6 +11,8 @@ from cryptography.x509.oid import ExtensionOID
 from .clients import ApiError
 
 log = logging.getLogger("gate")
+PARTS = ("cert", "chain", "fullchain", "privkey")
+USED = ("cert", "fullchain", "privkey")  # wat Gate en Nginx zelf nodig hebben
 NAME = re.compile(r"(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}")
 
 
@@ -34,9 +36,28 @@ class Certs:
         self.credentials = os.path.join(data_dir, "cloudflare.ini")
         self.lock = threading.Lock()
 
+    def relink(self):
+        """Herstelt ontbrekende symlinks in live/ naar de nieuwste bestanden in archive/.
+
+        Certbot werkt met symlinks. Een back-up die ze overslaat, bewaart de certificaten zelf wel.
+        """
+        archive = os.path.join(self.base, "archive")
+        for name in sorted(os.listdir(archive)) if os.path.isdir(archive) else []:
+            present = set(os.listdir(os.path.join(archive, name)))
+            versions = [int(m.group(1)) for m in (re.fullmatch(r"cert(\d+)\.pem", f) for f in present) if m]
+            complete = [v for v in versions if all(f"{part}{v}.pem" in present for part in PARTS)]
+            folder = os.path.join(self.live, name)
+            if not complete or any(os.path.lexists(os.path.join(folder, f"{part}.pem")) for part in PARTS):
+                continue  # niets te herstellen, of (deels) aanwezig: dan blijven we er af
+            os.makedirs(folder, exist_ok=True)
+            for part in PARTS:
+                os.symlink(f"../../archive/{name}/{part}{max(complete)}.pem", os.path.join(folder, f"{part}.pem"))
+            log.info("Certificaat %s hersteld: de symlinks ontbraken", name)
+
     def _lineages(self):
         try:
-            return sorted(d for d in os.listdir(self.live) if os.path.isfile(os.path.join(self.live, d, "cert.pem")))
+            return sorted(d for d in os.listdir(self.live)
+                          if all(os.path.isfile(os.path.join(self.live, d, f"{part}.pem")) for part in USED))
         except FileNotFoundError:
             return []
 
@@ -95,6 +116,15 @@ class Certs:
             args.append("--force-renewal")
         self._certbot(*args)
 
+    def _set_aside(self, lineage):
+        """Zet onbruikbare resten van dit certificaat apart. Certbot zou het nieuwe anders een andere naam geven."""
+        old = os.path.join(self.base, f"onbruikbaar-{int(time.time())}")
+        for kind, name in (("live", lineage), ("archive", lineage), ("renewal", f"{lineage}.conf")):
+            path = os.path.join(self.base, kind, name)
+            if os.path.lexists(path):
+                os.makedirs(old, exist_ok=True)
+                os.rename(path, os.path.join(old, f"{kind}-{name}"))
+
     def _is_test(self, lineage):
         return any(c["lineage"] == lineage and c["test"] for c in self.listing())
 
@@ -125,9 +155,11 @@ class Certs:
             raise ApiError("Vul bij Instellingen eerst het Cloudflare-token in.")
         lineage, names = self.plan(name, config)
         with self.lock:
-            exists = os.path.isfile(os.path.join(self.live, lineage, "cert.pem"))
+            exists = lineage in self._lineages()
             if exists and (config.get("acme_staging") or not self._is_test(lineage)):
                 return number(lineage)
+            if not exists:
+                self._set_aside(lineage)
             self._obtain(lineage, names, config, replace=exists)
             return number(lineage)
 

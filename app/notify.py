@@ -26,6 +26,10 @@ def conditions(data):
     for s in data["services"]:
         if s.get("down"):
             found[f"down:{s['host']}"] = f"{s['host']} reageert niet meer."
+    lost = [s["host"] for s in data["services"] if s.get("cert_missing")]
+    if lost:
+        found["cert:missing"] = f"Certificaat ontbreekt. Geen https voor {lost[0]}" + \
+            (f" en {len(lost) - 1} andere." if len(lost) > 1 else ".")
     if known["certs"] and known["hosts"]:
         for c in data["certificates"]:
             if c["in_use"] and c["state"] != "ok":

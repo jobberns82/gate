@@ -103,6 +103,7 @@ class Engine:
         self.certs = Certs(data_dir)
         self.run = run or self._run
         self.process = None
+        self.refused = set()  # nummers van hosts die Nginx bij het starten weigerde; de rest draait gewoon
         self.hosts = []
         if os.path.exists(self.path):
             with open(self.path, encoding="utf-8") as f:
@@ -112,7 +113,16 @@ class Engine:
     def read(self):
         """Geeft (proxy hosts, certificaten), in dezelfde vorm als Gate altijd gebruikte."""
         with self.lock:
-            return [dict(h, meta={"nginx_online": True}) for h in self.hosts], self.certs.listing()
+            return [dict(h, meta={"nginx_online": h["id"] not in self.refused, "cert_missing": self._cert_missing(h)})
+                    for h in self.hosts], self.certs.listing()
+
+    def _cert_missing(self, host):
+        """Er hoort een certificaat bij, maar het bestand is er niet: https werkt dan niet voor deze host."""
+        return bool(host["enabled"] and host["certificate_id"] and not self.certs.path(host["certificate_id"]))
+
+    def missing_certs(self):
+        with self.lock:
+            return [h for h in self.hosts if self._cert_missing(h)]
 
     # --- wijzigen ---
     def create_host(self, host):
@@ -215,14 +225,18 @@ class Engine:
 
     def _apply(self, hosts):
         """Schrijft, controleert en herlaadt. Bij een fout is er niets veranderd."""
-        old = self.hosts
+        old, refused = self.hosts, set()
         self._write(hosts)
         ok, why = self.run("-t")
+        if not ok and self.refused:  # een al geweigerde host mag een andere wijziging niet tegenhouden
+            refused = {h["id"] for h in hosts if h["id"] in self.refused and h in old}
+            self._write([h for h in hosts if h["id"] not in refused])
+            ok, why = self.run("-t")
         if not ok:
-            self._write(old)
+            self._write([h for h in old if h["id"] not in self.refused])
             log.warning("Nginx weigerde de config: %s", why)
             raise ApiError("Nginx weigert deze instelling. Er is niets gewijzigd.")
-        self.hosts = hosts
+        self.hosts, self.refused = hosts, refused
         write_private(self.path, {"hosts": hosts})
         self.reload()
 
@@ -243,15 +257,41 @@ class Engine:
     def start(self):
         """Start Nginx bij het opstarten van de container."""
         with self.lock:
-            self._write(self.hosts)
-            ok, why = self.run("-t")
-            if not ok:  # liever zonder diensten starten dan helemaal niet
-                log.error("Nginx weigert de opgeslagen config: %s", why)
-                self._write([])
+            self.certs.relink()
+            self._load()
             if shutil.which("nginx") is None:
                 log.warning("Nginx is niet geïnstalleerd; Gate draait zonder reverse proxy.")
                 return
             self.process = subprocess.Popen(["nginx", "-c", self._main(), "-g", "daemon off;"])
+
+    def _load(self):
+        """Schrijft de config voor alle hosts die Nginx accepteert. Eén foute host legt de rest niet plat.
+
+        Dat gebeurt bijvoorbeeld als de hostnaam van een app bij het opstarten nog niet te vinden is.
+        """
+        self._write(self.hosts)
+        ok, why = self.run("-t")
+        self.refused = set()
+        if ok:
+            return
+        log.error("Nginx weigert de opgeslagen config: %s", why)
+        for host in self.hosts:
+            self._write([host])
+            if not self.run("-t")[0]:
+                self.refused.add(host["id"])
+        self._write([h for h in self.hosts if h["id"] not in self.refused])
+        if not self.run("-t")[0]:  # ligt niet aan één host: liever zonder diensten starten dan helemaal niet
+            self.refused = {h["id"] for h in self.hosts}
+            self._write([])
+
+    def retry(self):
+        """Probeert eerder geweigerde hosts opnieuw, bijvoorbeeld als hun hostnaam inmiddels wel te vinden is."""
+        with self.lock:
+            before = self.refused
+            if before:
+                self._load()
+                if self.refused != before:
+                    self.reload()
 
     def replace_test_certs(self, config):
         """Vervangt testcertificaten door echte en herlaadt Nginx als er iets veranderd is."""
@@ -264,27 +304,34 @@ class Engine:
     def merge_certs(self, config):
         """Zet hosts met een eigen certificaat over op het wildcardcertificaat van het domein.
 
-        Geeft de namen van de samengevoegde certificaten. Mislukt het aanvragen, dan verandert er niets.
+        Ontbreekt het certificaat van een host in het domein, dan wordt het opnieuw aangevraagd.
+        Geeft de namen van de bijgewerkte certificaten. Mislukt het aanvragen, dan verandert er niets.
         """
         domain = (config.get("domain") or "").lower()
         if not (domain and config.get("cf_token") and config.get("cert_email")):
             return []
         with self.lock:
-            single = self._single(domain)
-        if not single:
+            work = self._single(domain) or self._lost(domain)
+        if not work:
             return []
         number = self.certs.issue(domain, config)  # kan een minuut duren: dus niet met de slot vast
         with self.lock:
-            single = self._single(domain)  # intussen kan er iets veranderd zijn
-            if not single:
+            single, lost = self._single(domain), self._lost(domain)  # intussen kan er iets veranderd zijn
+            moved = {i for ids in single.values() for i in ids} | lost | {h["id"] for h in self.hosts
+                                                                        if h["certificate_id"] == number}
+            if not moved:
                 return []
-            moved = {i for ids in single.values() for i in ids}
             self._apply([dict(h, certificate_id=number) if h["id"] in moved else h for h in self.hosts])
             used = {os.path.basename(self.certs.path(h["certificate_id"]) or "") for h in self.hosts}
             for lineage in single:
                 if lineage not in used:
                     self.certs.delete(lineage)
-            return sorted(single)
+            return sorted(single) or [domain]
+
+    def _lost(self, domain):
+        """De nummers van hosts in het domein waarvan het certificaat ontbreekt."""
+        return {h["id"] for h in self.hosts if self._cert_missing(h)
+                and all(wildcard_covers(n, domain) for n in h["domain_names"])}
 
     def _single(self, domain):
         """Per certificaat de hosts in het domein die een eigen certificaat hebben (en dus kunnen samenvoegen)."""

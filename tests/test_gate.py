@@ -1,6 +1,7 @@
 import copy, json, os, tempfile, threading, unittest, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
+from pathlib import Path
 from unittest import mock
 
 import fake
@@ -259,7 +260,7 @@ class EngineTest(unittest.TestCase):
         self.assertIn("Upgrade $http_upgrade", text)
         self.assertNotIn("listen 443", text)  # zonder certificaat alleen http
         self.assertEqual(engine_module.Engine(self.folder.name, run=self.fake_run).hosts, self.engine.hosts)
-        self.assertEqual(self.engine.read()[0][0]["meta"], {"nginx_online": True})
+        self.assertEqual(self.engine.read()[0][0]["meta"], {"nginx_online": True, "cert_missing": False})
 
     def test_refused_config_changes_nothing(self):
         self.engine.create_host(self.host())
@@ -386,6 +387,27 @@ class EngineTest(unittest.TestCase):
             self.engine.update_host(number, {"forward_port": 1})
 
 
+    def test_one_refused_host_does_not_stop_the_others(self):
+        self.engine.create_host(self.host())
+        self.engine.create_host(self.host(domain_names=["nas.voorbeeld.nl"], forward_host="nas"))
+        folder, found = os.path.join(self.folder.name, "nginx", "hosts"), []
+
+        def nginx(*args):  # de hostnaam "nas" is (nog) niet te vinden
+            texts = [Path(folder, n).read_text(encoding="utf-8") for n in os.listdir(folder)]
+            return bool(found) or not any("http://nas:" in t for t in texts), "host not found in upstream"
+        self.engine.run = nginx
+        self.engine._load()
+        self.assertEqual((self.engine.refused, os.listdir(folder)), ({2}, ["1.conf"]))
+        self.assertEqual([h["meta"]["nginx_online"] for h in self.engine.read()[0]], [True, False])
+        self.engine.update_host(1, {"forward_port": 9000})  # de rest blijft te wijzigen
+        self.assertEqual((self.engine.refused, os.listdir(folder)), ({2}, ["1.conf"]))
+        with self.assertRaises(ApiError):  # de foute host zelf opslaan met dezelfde fout kan niet
+            self.engine.update_host(2, {"forward_port": 9000})
+        found.append(True)
+        self.engine.retry()
+        self.assertEqual((self.engine.refused, sorted(os.listdir(folder))), (set(), ["1.conf", "2.conf"]))
+
+
 class CertsTest(unittest.TestCase):
     CONFIG = {"cf_token": "t" * 40, "cert_email": "a@b.nl", "acme_staging": False, "domain": "voorbeeld.nl"}
 
@@ -414,8 +436,34 @@ class CertsTest(unittest.TestCase):
                 .sign(key, hashes.SHA256()))
         folder = os.path.join(self.certs.live, name)
         os.makedirs(folder)
-        with open(os.path.join(folder, "cert.pem"), "wb") as f:
-            f.write(cert.public_bytes(serialization.Encoding.PEM))
+        for part in ("cert", "fullchain", "privkey"):  # alleen de inhoud van cert.pem wordt gelezen
+            with open(os.path.join(folder, f"{part}.pem"), "wb") as f:
+                f.write(cert.public_bytes(serialization.Encoding.PEM))
+
+    def test_missing_symlinks_are_restored_from_the_newest_files(self):
+        archive = os.path.join(self.certs.base, "archive", "voorbeeld.nl")
+        os.makedirs(archive)
+        for number, parts in ((1, certs_module.PARTS), (2, certs_module.PARTS), (3, ("cert",))):  # 3 is onvolledig
+            for part in parts:
+                with open(os.path.join(archive, f"{part}{number}.pem"), "w") as f:
+                    f.write(f"{part}{number}")
+        self.assertEqual(self.certs._lineages(), [])
+        self.certs.relink()
+        self.assertEqual(self.certs._lineages(), ["voorbeeld.nl"])
+        self.assertEqual(os.readlink(os.path.join(self.certs.live, "voorbeeld.nl", "privkey.pem")),
+                         "../../archive/voorbeeld.nl/privkey2.pem")
+        os.remove(os.path.join(self.certs.live, "voorbeeld.nl", "chain.pem"))
+        self.certs.relink()  # deels aanwezig: niets aanraken
+        self.assertFalse(os.path.lexists(os.path.join(self.certs.live, "voorbeeld.nl", "chain.pem")))
+
+    def test_unusable_leftovers_do_not_get_in_the_way(self):
+        os.makedirs(os.path.join(self.certs.live, "voorbeeld.nl"))  # leeg: de symlinks zijn weg
+        os.makedirs(os.path.join(self.certs.base, "renewal"))
+        Path(self.certs.base, "renewal", "voorbeeld.nl.conf").write_text("oud")
+        self.certs.issue("a.voorbeeld.nl", self.CONFIG)
+        self.assertEqual(len(self.calls), 1)
+        self.assertFalse(os.path.exists(os.path.join(self.certs.live, "voorbeeld.nl")))
+        self.assertEqual(len(list(Path(self.certs.base).glob("onbruikbaar-*/renewal-voorbeeld.nl.conf"))), 1)
 
     def test_listing_marks_test_certificates(self):
         self.lineage("a.voorbeeld.nl", True)
@@ -518,6 +566,24 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(ids["a.b.voorbeeld.nl"], certs_number("a.b.voorbeeld.nl"))  # dieper: houdt eigen certificaat
         self.assertEqual(sorted(self.deleted), ["a.voorbeeld.nl", "b.voorbeeld.nl"])
         self.assertEqual(self.engine.merge_certs(self.CONFIG), [])  # tweede keer: niets meer te doen
+
+    def test_a_missing_certificate_is_reported_and_requested_again(self):
+        number = certs_number("voorbeeld.nl")
+        self.engine.create_host(self.host("a.voorbeeld.nl", number))
+        self.assertNotIn("listen 443", self.engine.config(self.engine.hosts)["1.conf"])
+        hosts = self.engine.read()[0]
+        _, services = overview.build("voorbeeld.nl", [], [], [], hosts, "192.0.2.10")
+        self.assertEqual(services[0]["rproxy"], "bad")
+        self.assertIn("certificaat ontbreekt", services[0]["problems"][0]["text"])
+
+        def issue(*args, **kw):
+            self.helper.lineage("voorbeeld.nl", False, ["voorbeeld.nl", "*.voorbeeld.nl"])
+            return number
+        with mock.patch.object(self.engine.certs, "issue", issue):
+            self.assertEqual(self.engine.merge_certs(self.CONFIG), ["voorbeeld.nl"])
+        self.assertEqual(self.engine.missing_certs(), [])
+        self.assertIn("listen 443", self.engine.config(self.engine.hosts)["1.conf"])
+        self.assertEqual(self.engine.merge_certs(self.CONFIG), [])
 
     def test_failed_request_changes_nothing(self):
         self.helper.lineage("a.voorbeeld.nl", True)

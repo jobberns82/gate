@@ -45,14 +45,14 @@ class App:
         self.notifier = Notifier(os.path.join(data_dir, "meldingen.json"), self.config, self.collector, self.push)
 
     def merge_certs(self):
-        """Op de achtergrond: losse certificaten van hosts in het domein samenvoegen tot één wildcard."""
+        """Op de achtergrond: één wildcardcertificaat voor alle hosts in het domein, en terughalen wat ontbreekt."""
         try:
             done = self.engine.merge_certs(self.config.get())
             if done:
-                log.info("Certificaten samengevoegd tot één wildcard: %s", ", ".join(done))
+                log.info("Certificaten bijgewerkt: %s", ", ".join(done))
                 self.collector.clear()
         except Exception:
-            log.exception("Certificaten samenvoegen mislukt")
+            log.exception("Certificaten bijwerken mislukt")
 
     def replace_test_certs(self):
         """Op de achtergrond: testcertificaten door echte vervangen, nadat het testen klaar is."""
@@ -245,22 +245,22 @@ def make_handler(app):
 
 
 def renew_loop(app):
-    """Eén keer per dag controleren of certificaten vernieuwd moeten worden."""
+    """Eén keer per dag controleren of certificaten vernieuwd moeten worden. Ontbreekt er een, dan elk uur."""
     while True:
+        app.merge_certs()
         try:
             if app.engine.certs.renew(app.config.get()):
                 app.engine.reload()
                 log.info("Certificaten vernieuwd")
         except Exception:
             log.exception("Certificaten vernieuwen mislukt")
-        time.sleep(86400)
+        time.sleep(3600 if app.engine.missing_certs() else 86400)
 
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     app = App(os.environ.get("DATA_DIR", "/data"))
     app.engine.start()
-    threading.Thread(target=app.merge_certs, daemon=True).start()
     threading.Thread(target=app.notifier.run, daemon=True).start()
     threading.Thread(target=app.reach.run, daemon=True).start()
     threading.Thread(target=renew_loop, args=(app,), daemon=True).start()

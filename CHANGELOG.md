@@ -1,5 +1,12 @@
 # Wijzigingen
 
+## 1.12.1 (2026-12-23)
+
+- Certificaten overleven nu een back-up zonder symlinks: Gate herstelt de symlinks bij het starten. Is het certificaat er echt niet meer, dan vraagt Gate het zelf opnieuw aan
+- Een ontbrekend certificaat staat nu als fout bij de dienst en geeft een pushmelding. Voorheen bleef de dienst groen terwijl https niet werkte
+- Weigert Nginx bij het starten één dienst, bijvoorbeeld omdat de hostnaam nog niet te vinden is, dan blijven alle andere diensten werken. Voorheen lag dan alles plat. Gate probeert de geweigerde dienst elke minuut opnieuw
+- Elke nieuwe versie wordt getest met de echte Nginx in het image
+
 ## 1.12.0 (2026-12-23)
 
 - Dienst toevoegen en bewerken: breder venster met de velden naast elkaar, zonder scrollen op een laptop of groter scherm. Protocol, websockets en certificaat staan direct in beeld, niet meer onder Meer opties

@@ -175,12 +175,15 @@ def build(domain, tunnels, dns, apps, hosts, proxy_address, paused=()):
 
         if proxy is not None:
             enabled = bool(proxy.get("enabled"))
-            online = (proxy.get("meta") or {}).get("nginx_online")
-            proxy_state = "ok" if enabled and online is not False else "bad"
+            meta = proxy.get("meta") or {}
+            online, cert_missing = meta.get("nginx_online"), bool(meta.get("cert_missing"))
+            proxy_state = "ok" if enabled and online is not False and not cert_missing else "bad"
             if outside and via_proxy and not enabled:
                 problems.append(("bad", "Uitgeschakeld in Gate en daardoor niet extern bereikbaar."))
             elif enabled and online is False:
-                problems.append(("bad", "Gate meldt een fout in deze host."))
+                problems.append(("bad", "Nginx weigert deze host. Controleer het IP-adres of de hostnaam."))
+            if enabled and cert_missing:
+                problems.append(("bad", "Het certificaat ontbreekt, https werkt niet. Gate vraagt het opnieuw aan."))
         elif hosts is None:
             proxy_state = "unknown"
         elif outside and not via_proxy:
@@ -239,6 +242,7 @@ def build(domain, tunnels, dns, apps, hosts, proxy_address, paused=()):
         services.append({"proxy": editable, "login": login, "host": name, "label": name[:-len(domain) - 1] or name, "where": where,
                          "rproxy": proxy_state, "exact": name in routes, "tunnel": tunnel_state, "dns": dns_state, "lock": lock, "forward": forward,
                          "websockets": bool(proxy.get("allow_websocket_upgrade")) if proxy else None,
+                         "cert_missing": bool(proxy and proxy.get("enabled") and (proxy.get("meta") or {}).get("cert_missing")),
                          "problems": [{"level": level, "text": text} for level, text in problems]})
     return tunnel_cards, services
 

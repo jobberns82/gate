@@ -71,6 +71,7 @@ class Reach:
     def run(self):
         while True:
             try:
+                self.engine.retry()
                 self.round()
             except Exception:
                 log.exception("Bereikbaarheidscheck mislukt")
