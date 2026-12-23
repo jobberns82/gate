@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 1.12.0 (2026-12-23)
+
+- Dienst toevoegen en bewerken: breder venster met de velden naast elkaar, zonder scrollen op een laptop of groter scherm. Protocol, websockets en certificaat staan direct in beeld, niet meer onder Meer opties
+- Na een geslaagde actie toont het venster alleen het resultaat
+- Vensters zijn beter leesbaar in de lichte stand
+
 ## 1.11.2 (2026-12-19)
 
 - Logo, naam en menu staan op één lijn met de inhoud; rechte streep onder het actieve tabblad; de rijen in de lijst zijn niet meer elk een eigen kader.

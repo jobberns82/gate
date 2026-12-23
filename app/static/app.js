@@ -192,6 +192,7 @@ function ask({ title, text, ok, path, body, fields = [], confirm = "" }) {
   $("dialogOk").disabled = false;
   $("dialogCancel").textContent = "Annuleren";
   $("addFields").hidden = !fields.includes("add");
+  $("dialog").classList.toggle("wide", fields.includes("add"));
   $("proxyField").hidden = !fields.includes("rproxy");
   $("loginFields").hidden = !fields.includes("login") && !fields.includes("add");
   $("ownField").hidden = true;
@@ -199,7 +200,6 @@ function ask({ title, text, ok, path, body, fields = [], confirm = "" }) {
   $("dialogExternal").hidden = true;
   $("sharedField").hidden = true;
   for (const id of ["nameField", "keepHelp", "emailsField", "containerField"]) $(id).hidden = false;
-  $("more").open = false;
   form.certificate.closest("label").hidden = false;
   form.elements.name.oninput = null;
   form.outside.onchange = null;
@@ -246,7 +246,6 @@ function askEdit(s) {
       redirect_to: f.redirect_to.value, keep_path: f.keep_path.checked }) });
   const form = $("dialogForm");
   for (const id of ["outsideField", "nameField", "keepHelp", "loginFields", "containerField"]) $(id).hidden = true;
-  $("more").hidden = false; $("more").open = true;
   const external = s.where === "outside" && s.exact ? ["Externe toegang stoppen", () => askDisable(s)]
     : s.where === "off" ? ["Externe toegang hervatten", () => askEnable(s)]
     : s.where === "home" ? ["Extern bereikbaar maken", () => askAdd(s)] : null;
@@ -263,7 +262,6 @@ function askEdit(s) {
   $("kindField").hidden = true;
   const redirect = proxy.kind === "redirect", dead = proxy.kind === "dead";
   $("proxyFields").hidden = redirect || dead; $("redirectFields").hidden = !redirect;
-  $("more").hidden = redirect || dead;
   if (redirect) { form.redirect_to.value = proxy.redirect_to; form.keep_path.checked = proxy.keep_path; }
   if (dead) { $("addFields").hidden = true; $("dialogOk").hidden = true; $("dialogText").textContent = "Deze naam toont een 404-pagina. Er is niets om te bewerken."; return; }
   form.port.value = proxy.port; form.host.value = proxy.host; form.scheme.value = proxy.scheme;
@@ -460,7 +458,7 @@ async function runAction(event) {
     $("steps").replaceChildren(...result.steps.map((s) => el("li", MARKS[s.state] || "", s.text)));
     if (result.needs_open) $("openField").hidden = false;
     $("dialogError").textContent = result.error || "";
-    if (result.ok && pending.path !== "check") { pending.done = true; ok.hidden = true; $("dialogRemove").hidden = true; $("dialogExternal").hidden = true; $("dialogCancel").textContent = "Sluiten"; }
+    if (result.ok && pending.path !== "check") { pending.done = true; ok.hidden = true; $("addFields").hidden = $("loginFields").hidden = true; $("dialogRemove").hidden = true; $("dialogExternal").hidden = true; $("dialogCancel").textContent = "Sluiten"; }
   } catch (e) { $("steps").replaceChildren(); $("dialogError").textContent = e.message; }
   ok.disabled = false;
   await load(false);

@@ -105,7 +105,6 @@ input:not([type=checkbox]) { display:block; width:100%; margin-top:4px; padding:
 .icons button.on { color:var(--accent); border-color:color-mix(in srgb, var(--accent) 45%, transparent); }
 .icons button.stopped { color:var(--orange); border-color:color-mix(in srgb, var(--orange) 45%, transparent); }
 .pair { display:grid; grid-template-columns:minmax(0,1fr) 110px; gap:0 10px; }
-details#more { margin-top:12px; } details#more > summary { cursor:pointer; color:var(--soft); font-size:15px; }
 .row .buttons button.primary { padding:5px 11px; font-size:13.5px; border-radius:4px; }
 .icon svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .where.off { border:1px dashed var(--soft); background:none; }
@@ -180,3 +179,24 @@ header { padding-left:0; padding-right:0; }
 .table .service, .table .card, .card.list .row { background:none; border:0; border-top:1px solid var(--line); border-radius:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
 .table .service:first-child, .table .card:first-child { border-top:0; }
 @media (min-width: 900px) { header #tabs button { border-radius:0; } header #tabs button.active { background:none; } }
+dialog[id] { background:color-mix(in srgb, var(--bg) 96%, transparent); }
+.suffixed { margin-top:4px; } .suffixed input:not([type=checkbox]) { margin-top:0; }
+/* dienst toevoegen en bewerken: breed venster met velden naast elkaar (sinds 1.12.0) */
+@media (min-width: 760px) {
+  dialog.wide { width:min(820px, calc(100vw - 48px)); padding:26px 28px; }
+  .wide :is(#addFields, #loginFields) { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:0 24px; align-items:start; }
+  .wide :is(#proxyFields, #redirectFields) { display:contents; }
+  .wide .check { min-height:24px; margin-top:16px; }
+  .wide :is(#keepHelp, #emailsHelp) { grid-column:1 / -1; }
+  .wide #emailsField { grid-area:1 / 2 / span 2 / auto; align-self:stretch; display:flex; flex-direction:column; }
+  .wide #emailsField textarea { flex:1; resize:none; }
+  .wide #loginFields { margin-top:18px; padding-top:6px; border-top:1px solid var(--line); }
+  .wide #emailsHelp { margin-bottom:0; }
+  .wide .buttons:last-child { justify-content:flex-end; margin-top:22px; }
+}
+@media (min-width: 760px) and (max-height: 720px) {
+  dialog.wide { padding:18px 24px; }
+  .wide :is(input:not([type=checkbox]), select, textarea) { padding-top:7px; padding-bottom:7px; }
+  .wide label { margin-top:9px; } .wide .check { margin-top:12px; }
+  .wide #loginFields { margin-top:12px; padding-top:2px; } .wide .buttons:last-child { margin-top:14px; }
+}
