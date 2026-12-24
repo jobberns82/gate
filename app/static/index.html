@@ -38,6 +38,11 @@
     <input type="text" name="username" autocomplete="username" value="gate" hidden>
     <label>Wachtwoord<input name="password" type="password" autocomplete="current-password" required></label>
     <label id="repeat" hidden>Herhaal wachtwoord<input name="again" type="password" autocomplete="new-password"></label>
+    <div id="codeField" hidden>
+      <label>Code uit je authenticator-app<input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" spellcheck="false"></label>
+      <label class="check"><input type="checkbox" name="remember" checked> Onthoud dit apparaat 30 dagen</label>
+      <p class="help">Geen toegang tot je telefoon? Vul een herstelcode in.</p>
+    </div>
     <button type="submit" class="primary">Inloggen</button>
     <p id="loginError" class="error" role="status"></p>
   </form>
@@ -142,6 +147,11 @@
     <input type="file" id="backupFile" accept=".json,application/json" hidden>
     <p id="backupState" role="status"></p>
   </div>
+  <div class="card" id="tfaCard">
+    <h4>Tweestapsverificatie</h4>
+    <p class="help" id="tfaText"></p>
+    <div class="buttons"><button type="button" id="tfaButton" class="secondary"></button></div>
+  </div>
   <form class="card" id="passwordForm">
     <h4>Wachtwoord</h4>
     <input type="text" name="username" autocomplete="username" value="gate" hidden>
@@ -156,6 +166,14 @@
 <p class="help" id="version"></p>
 </section>
 </main>
+<dialog id="tfaDialog">
+  <form id="tfaForm" autocomplete="off">
+    <h2 id="tfaTitle"></h2>
+    <div id="tfaBody"></div>
+    <p id="tfaError" class="error" role="status"></p>
+    <div class="buttons"><button type="submit" class="primary" id="tfaOk"></button><button type="button" class="secondary" id="tfaCancel">Annuleren</button></div>
+  </form>
+</dialog>
 <dialog id="dialog">
   <form id="dialogForm" autocomplete="off">
     <h2 id="dialogTitle"></h2>
@@ -197,6 +215,7 @@
     <div class="buttons"><button type="submit" class="primary" id="dialogOk"></button><button type="button" class="secondary" id="dialogCancel">Annuleren</button></div>
   </form>
 </dialog>
+<script src="/qr.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

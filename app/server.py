@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from . import backup
 from .actions import Actions, Paused
-from .auth import Auth, SESSION_SECONDS
+from .auth import Auth, AuthError, NeedCode, SESSION_SECONDS
 from .collect import Collector
 from .config import Config
 from .engine import Engine
@@ -14,6 +14,7 @@ from .journal import Journal
 from .notify import Notifier
 from .push import Push
 from .reach import Reach
+from .tfa import DEVICE_DAYS, Tfa
 
 log = logging.getLogger("gate")
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -26,14 +27,15 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml",
          ".json": "application/manifest+json"}
 FILES = {"/": "index.html", **{f"/{n}": n for n in (
-    "app.js", "style.css", "theme.js", "logo.svg", "icon.png", "apple-touch-icon.png", "manifest.json", "sw.js")}}
+    "app.js", "style.css", "theme.js", "logo.svg", "qr.js", "icon.png", "apple-touch-icon.png", "manifest.json", "sw.js")}}
 
 
 class App:
     def __init__(self, data_dir, engine=None):
         os.makedirs(data_dir, exist_ok=True)
         self.config = Config(os.path.join(data_dir, "config.json"))
-        self.auth = Auth(os.path.join(data_dir, "auth.json"))
+        self.tfa = Tfa(os.path.join(data_dir, "tfa.json"))
+        self.auth = Auth(os.path.join(data_dir, "auth.json"), self.tfa)
         paused = Paused(os.path.join(data_dir, "uitgezet.json"))
         stops = Paused(os.path.join(data_dir, "noodstop.json"))
         self.journal = Journal(os.path.join(data_dir, "logboek.json"))
@@ -73,7 +75,14 @@ def make_handler(app):
         def log_message(self, *args):
             pass
 
-        def send(self, status, body, content_type="application/json", cookie=None, headers=None):
+        def cookie(self, name):
+            try:
+                morsel = SimpleCookie(self.headers.get("Cookie", "")).get(name)
+            except CookieError:
+                return None
+            return morsel.value if morsel else None
+
+        def send(self, status, body, content_type="application/json", cookie=None, headers=None, device=None):
             if not isinstance(body, bytes):
                 body = json.dumps(body).encode()
             self.send_response(status)
@@ -90,6 +99,11 @@ def make_handler(app):
                 age = SESSION_SECONDS if cookie else 0
                 self.send_header("Set-Cookie",
                                  f"gate={cookie}; Path=/; Max-Age={age}; HttpOnly; SameSite=Strict{secure}")
+            if device is not None:
+                secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+                age = DEVICE_DAYS * 86400 if device else 0
+                self.send_header("Set-Cookie",
+                                 f"gate_d={device}; Path=/; Max-Age={age}; HttpOnly; SameSite=Strict{secure}")
             self.end_headers()
             self.wfile.write(body)
 
@@ -140,6 +154,7 @@ def make_handler(app):
                 if path == "/api/session":
                     return self.send(200, {"logged_in": logged_in, "configured": app.auth.configured,
                                            "can_setup": not app.auth.configured and self.direct(),
+                                           "tfa": app.tfa.enabled if logged_in else None,
                                            "version": VERSION})
                 if path not in ("/api/overview", "/api/settings", "/api/log", "/api/push", "/api/backup"):
                     return self.send(404, {"error": "Niet gevonden"})
@@ -186,12 +201,36 @@ def make_handler(app):
                         return self.send(403, {"error": "Stel het wachtwoord in via het IP-adres van de server."})
                     return self.send(200, {"ok": True}, cookie=app.auth.setup(body.get("password")))
                 if path == "/api/login":
-                    return self.send(200, {"ok": True}, cookie=app.auth.login(body.get("password"), self.client()))
+                    code = body.get("code")
+                    try:
+                        token = app.auth.login(body.get("password"), self.client(),
+                                               code if isinstance(code, str) else None, self.cookie("gate_d"))
+                    except NeedCode as e:
+                        return self.send(401, {"error": str(e), "need2fa": True})
+                    device = app.tfa.device_cookie() if code and body.get("remember") is True and app.tfa.enabled else None
+                    return self.send(200, {"ok": True}, cookie=token, device=device)
                 if not app.auth.check(self.token()):
                     return self.send(401, {"error": "Log eerst in."})
                 if path == "/api/logout":
                     app.auth.logout(self.token())
                     return self.send(200, {"ok": True}, cookie="")
+                if path == "/api/tfa/start":
+                    secret = app.tfa.start()
+                    return self.send(200, {"secret": secret})
+                if path == "/api/tfa/aan":
+                    codes = app.tfa.enable(body.get("code"))
+                    if codes is None:
+                        return self.send(400, {"error": "De code klopt niet. Probeer de nieuwe code."})
+                    return self.send(200, {"ok": True, "herstel": codes})
+                if path == "/api/tfa/uit":
+                    if not app.tfa.enabled:
+                        return self.send(409, {"error": "Tweestapsverificatie staat niet aan."})
+                    try:
+                        app.auth.confirm(body.get("password"), body.get("code"), self.client())
+                    except AuthError as e:
+                        return self.send(403, {"error": str(e)})  # geen 401: de pagina zou uitloggen
+                    app.tfa.disable()
+                    return self.send(200, {"ok": True}, device="")
                 if path == "/api/password":
                     token = app.auth.change(body.get("old"), body.get("new"), self.client())
                     return self.send(200, {"ok": True}, cookie=token)

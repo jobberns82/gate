@@ -1,4 +1,5 @@
 const $ = (id) => document.getElementById(id);
+let tfaOn = false;
 let data = null, filter = "all", timer = null, ignored = [];
 
 // Alles via textContent: namen uit Cloudflare en Docker worden nooit als HTML gelezen.
@@ -14,7 +15,7 @@ async function api(path, body) {
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const result = await response.json().catch(() => ({}));
   if (response.status === 401 && path !== "/api/login") { await start(); }
-  if (!response.ok) throw new Error(result.error || "Er ging iets mis.");
+  if (!response.ok) { const error = new Error(result.error || "Er ging iets mis."); error.data = result; throw error; }
   return result;
 }
 
@@ -571,9 +572,14 @@ async function start() {
     $("loginForm").hidden = first && !session.can_setup;
     $("loginForm").querySelector("button").textContent = first ? "Wachtwoord instellen" : "Inloggen";
     $("loginForm").dataset.first = first ? "1" : "";
+    $("codeField").hidden = true;
     return;
   }
   $("version").textContent = `Gate ${session.version}`;
+  tfaOn = session.tfa === true;
+  $("tfaText").textContent = tfaOn ? "Aan. Bij het inloggen vraagt Gate om een code uit je authenticator-app."
+    : "Uit. Met een code uit een authenticator-app log je veiliger in.";
+  $("tfaButton").textContent = tfaOn ? "Uitzetten…" : "Aanzetten…";
   const settings = await api("/api/settings");
   fill(settings);
   await load(false);
@@ -594,8 +600,16 @@ $("loginForm").addEventListener("submit", async (event) => {
   const form = event.target, first = form.dataset.first === "1";
   $("loginError").textContent = "";
   if (first && form.password.value !== form.again.value) { $("loginError").textContent = "De wachtwoorden zijn niet gelijk."; return; }
-  try { await api(first ? "/api/setup" : "/api/login", { password: form.password.value }); form.reset(); await start(); }
-  catch (e) { $("loginError").textContent = e.message; }
+  const body = { password: form.password.value };
+  if (!$("codeField").hidden) { body.code = form.code.value; body.remember = form.remember.checked; }
+  try { await api(first ? "/api/setup" : "/api/login", body); form.reset(); await start(); }
+  catch (e) {
+    if (e.data && e.data.need2fa) {
+      $("codeField").hidden = false; form.code.focus();
+      $("loginError").className = "help"; $("loginError").textContent = e.message; return;
+    }
+    $("loginError").className = "error"; $("loginError").textContent = e.message;
+  }
 });
 
 $("form").addEventListener("submit", async (event) => {
@@ -672,6 +686,52 @@ $("passwordForm").addEventListener("submit", async (event) => {
     form.reset(); state.className = "good"; state.textContent = "Gewijzigd.";
   } catch (e) { state.className = "error"; state.textContent = e.message; }
 });
+function tfaDialog({ title, ok, body, submit, cancel = "Annuleren" }) {
+  $("tfaTitle").textContent = title; $("tfaOk").textContent = ok; $("tfaCancel").textContent = cancel;
+  $("tfaError").textContent = "";
+  $("tfaBody").replaceChildren(...body);
+  $("tfaForm").onsubmit = async (event) => {
+    event.preventDefault(); $("tfaError").textContent = "";
+    try { await submit(); } catch (e) { $("tfaError").textContent = e.message; }
+  };
+  if (!$("tfaDialog").open) $("tfaDialog").showModal();
+}
+
+function field(label, name, extra = {}) {
+  const input = el("input"); input.name = name; Object.assign(input, extra);
+  return el("label", "", label, input);
+}
+
+function tfaRecovery(codes) {
+  const list = el("div", "herstel", ...codes.map((c) => el("span", "", c)));
+  $("tfaCancel").hidden = true;
+  tfaDialog({ title: "Bewaar je herstelcodes", ok: "Klaar", submit: async () => { $("tfaCancel").hidden = false; $("tfaDialog").close(); await start(); },
+    body: [el("p", "help", "Heb je je telefoon niet bij de hand, dan log je met een van deze codes in. Elke code werkt één keer. Bewaar ze ergens veilig, bijvoorbeeld in Notities."), list] });
+}
+
+async function tfaStart() {
+  const { secret } = await api("/api/tfa/start", {});
+  const uri = `otpauth://totp/Gate:gate?secret=${secret}&issuer=Gate`;
+  const svg = new DOMParser().parseFromString(qrSvg(uri), "image/svg+xml").documentElement;
+  const box = el("div", "qr"); box.append(document.importNode(svg, true));
+  const code = field("Code uit de app", "code", { inputMode: "numeric", autocomplete: "one-time-code", placeholder: "123456" });
+  tfaDialog({ title: "Tweestapsverificatie aanzetten", ok: "Aanzetten",
+    body: [el("p", "help", "Scan de QR-code met je telefoon. Staat Wachtwoorden of een authenticator-app klaar, dan voegt die de code toe. Vul daarna de 6 cijfers in."), box,
+      el("p", "sleutel", secret), code],
+    submit: async () => { const r = await api("/api/tfa/aan", { code: code.querySelector("input").value }); tfaRecovery(r.herstel); } });
+}
+
+function tfaStop() {
+  const pw = field("Wachtwoord", "password", { type: "password", autocomplete: "current-password" });
+  const code = field("Code of herstelcode", "code", { autocomplete: "one-time-code" });
+  tfaDialog({ title: "Tweestapsverificatie uitzetten", ok: "Uitzetten", body: [pw, code],
+    submit: async () => { await api("/api/tfa/uit", { password: pw.querySelector("input").value, code: code.querySelector("input").value }); $("tfaDialog").close(); await start(); } });
+}
+
+$("tfaButton").addEventListener("click", () => (tfaOn ? tfaStop() : tfaStart().catch((e) => { $("tfaText").textContent = e.message; })));
+$("tfaCancel").addEventListener("click", () => $("tfaDialog").close());
+// herstelcodes niet per ongeluk met Esc wegklikken: die zijn maar één keer te zien
+$("tfaDialog").addEventListener("close", () => { if ($("tfaCancel").hidden) $("tfaDialog").showModal(); });
 $("logout").addEventListener("click", async () => { try { await api("/api/logout", {}); } finally { await start(); } });
 
 $("addButton").addEventListener("click", () => askAdd());

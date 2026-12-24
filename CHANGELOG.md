@@ -1,5 +1,12 @@
 # Wijzigingen
 
+## 1.13.0 (2026-12-24)
+
+- Tweestapsverificatie met een code uit een authenticator-app (bijvoorbeeld Wachtwoorden op de iPhone). Aanzetten bij Instellingen: scan de QR-code, vul de code in en bewaar de 8 herstelcodes
+- Bij het inloggen vraagt Gate na het wachtwoord om de code. Een herstelcode werkt ook, één keer per code. Met "Onthoud dit apparaat 30 dagen" vraagt Gate op dat apparaat niet steeds opnieuw
+- Uitzetten kan alleen met wachtwoord én een code of herstelcode. Een fout bij de code telt mee voor het limiet op mislukte pogingen
+- Staat in `tfa.json` naast `auth.json`. Is dat bestand onleesbaar, dan start Gate niet in plaats van de tweede stap stilletjes over te slaan
+
 ## 1.12.1 (2026-12-23)
 
 - Certificaten overleven nu een back-up zonder symlinks: Gate herstelt de symlinks bij het starten. Is het certificaat er echt niet meer, dan vraagt Gate het zelf opnieuw aan

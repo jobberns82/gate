@@ -705,6 +705,94 @@ class ServerTest(unittest.TestCase):
         self.assertIn("niet bereikbaar", result["errors"][0])
 
 
+class TfaTest(ServerTest):
+    """Tweestapsverificatie: aanzetten, inloggen met code, herstelcode, apparaat onthouden, uitzetten."""
+    PW = "proefwachtwoord"
+
+    def code(self):
+        from app.tfa import STEP, code_for
+        import time
+        return code_for(self.secret, int(time.time() // STEP))
+
+    def enable(self):
+        self.configure()
+        self.secret = self.call("/api/tfa/start", {})[1]["secret"]
+        status, result = self.call("/api/tfa/aan", {"code": self.code()})
+        self.assertEqual(status, 200)
+        self.herstel = result["herstel"]
+        self.assertEqual(len(self.herstel), 8)
+
+    def test_rfc_vector(self):
+        from app.tfa import code_for
+        self.assertEqual(code_for("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 59 // 30), "287082")
+
+    def test_wrong_code_does_not_enable(self):
+        self.configure()
+        self.secret = self.call("/api/tfa/start", {})[1]["secret"]
+        self.assertEqual(self.call("/api/tfa/aan", {"code": "000000"})[0], 400)
+        self.assertFalse(self.call("/api/session")[1]["tfa"])
+
+    def test_login_needs_code(self):
+        self.enable()
+        self.assertTrue(self.call("/api/session")[1]["tfa"])
+        self.cookie = ""
+        status, result = self.call("/api/login", {"password": self.PW})
+        self.assertEqual((status, result.get("need2fa")), (401, True))
+        self.assertEqual(self.call("/api/login", {"password": self.PW, "code": "123456"})[0], 400)
+        # dezelfde code (al gebruikt bij het aanzetten) werkt niet nog een keer
+        self.assertEqual(self.call("/api/login", {"password": self.PW, "code": self.code()})[0], 400)
+        self.assertEqual(self.call("/api/overview")[0], 401)
+
+    def test_recovery_code_works_once(self):
+        self.enable()
+        self.cookie = ""
+        self.assertEqual(self.call("/api/login", {"password": self.PW, "code": self.herstel[0].upper()})[0], 200)
+        self.cookie = ""
+        self.assertEqual(self.call("/api/login", {"password": self.PW, "code": self.herstel[0]})[0], 400)
+        self.assertEqual(self.call("/api/login", {"password": self.PW, "code": self.herstel[1]})[0], 200)
+
+    def test_remember_device(self):
+        self.enable()
+        self.cookie = ""
+        request = urllib.request.Request(self.url + "/api/login", json.dumps(
+            {"password": self.PW, "code": self.herstel[2], "remember": True}).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(request) as r:
+            cookies = r.headers.get_all("Set-Cookie")
+        self.assertEqual(len(cookies), 2)
+        device = [c for c in cookies if c.startswith("gate_d=")][0].split(";")[0]
+        self.cookie = ""
+        self.assertEqual(self.call("/api/login", {"password": self.PW}, {"Cookie": device})[0], 200)
+        self.assertEqual(self.call("/api/login", {"password": self.PW}, {"Cookie": device + "x"})[0], 401)
+        # opnieuw aanzetten maakt oude apparaatkoekjes ongeldig
+        session = self.cookie
+        self.call("/api/tfa/uit", {"password": self.PW, "code": self.herstel[3]})
+        self.cookie = session
+        self.secret = self.call("/api/tfa/start", {})[1]["secret"]
+        self.call("/api/tfa/aan", {"code": self.code()})
+        self.cookie = ""
+        self.assertEqual(self.call("/api/login", {"password": self.PW}, {"Cookie": device})[0], 401)
+
+    def test_disable_needs_password_and_code(self):
+        self.enable()
+        self.assertEqual(self.call("/api/tfa/uit", {"password": "fout", "code": self.herstel[0]})[0], 403)
+        self.assertEqual(self.call("/api/tfa/uit", {"password": self.PW, "code": "000000"})[0], 403)
+        self.assertEqual(self.call("/api/overview")[0], 200)  # niet uitgelogd
+        self.assertEqual(self.call("/api/tfa/uit", {"password": self.PW, "code": self.herstel[0]})[0], 200)
+        self.cookie = ""
+        self.assertEqual(self.call("/api/login", {"password": self.PW})[0], 200)
+
+    def test_unreadable_file_stops(self):
+        self.enable()
+        Path(self.folder.name, "tfa.json").write_text("kapot")
+        with self.assertRaises(SystemExit):
+            App(self.folder.name, FakeEngine())
+
+    def test_file_is_private(self):
+        self.enable()
+        self.assertEqual(os.stat(os.path.join(self.folder.name, "tfa.json")).st_mode & 0o777, 0o600)
+        self.assertNotIn(self.herstel[0].replace("-", ""), Path(self.folder.name, "tfa.json").read_text())
+
+
 class ActionTest(ServerTest):
     def setUp(self):
         super().setUp()

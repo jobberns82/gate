@@ -10,6 +10,10 @@ class AuthError(ValueError):
     pass
 
 
+class NeedCode(AuthError):
+    """Wachtwoord klopt, nu nog de code uit de authenticator-app."""
+
+
 def write_private(path, data):
     """Schrijft JSON in één keer weg, alleen leesbaar voor de eigenaar."""
     tmp = path + ".tmp"
@@ -28,8 +32,8 @@ def _key(token):
 
 
 class Auth:
-    def __init__(self, path):
-        self.path, self.lock, self.fails = path, threading.Lock(), []
+    def __init__(self, path, tfa=None):
+        self.path, self.lock, self.fails, self.tfa = path, threading.Lock(), [], tfa
         self.data = {"salt": "", "hash": "", "sessions": {}}
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
@@ -52,15 +56,21 @@ class Auth:
         write_private(self.path, self.data)
         return token
 
-    def _verify(self, password, client):
+    def _guard(self, client):
         now = time.time()
         self.fails = [f for f in self.fails if now - f[0] < WINDOW]
         if len(self.fails) >= TOTAL or sum(f[1] == client for f in self.fails) >= PER_CLIENT:
             raise AuthError("Te veel mislukte pogingen. Wacht een kwartier.")
+
+    def _fail(self, client, message):
+        self.fails.append((time.time(), client))
+        raise AuthError(message)
+
+    def _verify(self, password, client):
+        self._guard(client)
         if not (isinstance(password, str) and len(password) <= 200 and hmac.compare_digest(
                 _hash(password, bytes.fromhex(self.data["salt"])), self.data["hash"])):
-            self.fails.append((now, client))
-            raise AuthError("Wachtwoord onjuist.")
+            self._fail(client, "Wachtwoord onjuist.")
 
     def setup(self, password):
         with self.lock:
@@ -69,12 +79,24 @@ class Auth:
             self._store(password)
             return self._session()
 
-    def login(self, password, client):
+    def login(self, password, client, code=None, device=None):
         with self.lock:
             if not self.configured:
                 raise AuthError("Stel eerst een wachtwoord in.")
             self._verify(password, client)
+            if self.tfa and self.tfa.enabled and not self.tfa.device_ok(device):
+                if not code:
+                    raise NeedCode("Vul de code uit je authenticator-app in.")
+                if not self.tfa.check(code):
+                    self._fail(client, "De code klopt niet. Probeer de nieuwe code.")
             return self._session()
+
+    def confirm(self, password, code, client):
+        """Wachtwoord en code opnieuw controleren, bijvoorbeeld om tweestapsverificatie uit te zetten."""
+        with self.lock:
+            self._verify(password, client)
+            if not self.tfa.check(code):
+                self._fail(client, "Wachtwoord of code klopt niet.")
 
     def change(self, old, new, client):
         """Nieuw wachtwoord. Alle andere apparaten worden uitgelogd."""

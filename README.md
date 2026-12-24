@@ -63,6 +63,7 @@ Beperk het token tot het eigen account en domein. Het recht Zone DNS Edit is ook
 - Token en wachtwoord staan in `/DATA/AppData/gate`, alleen leesbaar voor de container, niet versleuteld.
   Certificaten staan in `/DATA/AppData/gate/letsencrypt`. Maak een back-up van deze map.
 - Wachtwoord kwijt: verwijder `/DATA/AppData/gate/auth.json` en herstart de container.
+- Tweestapsverificatie aan, maar geen telefoon en geen herstelcodes meer: verwijder `/DATA/AppData/gate/tfa.json` en herstart de container. Daarna kun je 2FA opnieuw aanzetten.
 - Draait Nginx niet, meestal omdat poort 80 of 443 bezet is, dan meldt Gate dat bovenaan het overzicht.
 
 ## Testen

@@ -200,3 +200,8 @@ dialog[id] { background:color-mix(in srgb, var(--bg) 96%, transparent); }
   .wide label { margin-top:9px; } .wide .check { margin-top:12px; }
   .wide #loginFields { margin-top:12px; padding-top:2px; } .wide .buttons:last-child { margin-top:14px; }
 }
+
+.qr { width:188px; height:188px; margin:10px auto 4px; border-radius:8px; overflow:hidden; background:#fff; } .qr svg { display:block; width:100%; height:100%; }
+.sleutel { font:13px ui-monospace, Menlo, monospace; text-align:center; word-break:break-all; user-select:all; }
+.herstel { display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; font:14px ui-monospace, Menlo, monospace; padding:12px; margin-top:12px; border:1px solid var(--line); border-radius:9px; user-select:all; }
+#tfaForm .buttons { margin-top:16px; }
