@@ -205,3 +205,22 @@ dialog[id] { background:color-mix(in srgb, var(--bg) 96%, transparent); }
 .sleutel { font:13px ui-monospace, Menlo, monospace; text-align:center; word-break:break-all; user-select:all; }
 .herstel { display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; font:14px ui-monospace, Menlo, monospace; padding:12px; margin-top:12px; border:1px solid var(--line); border-radius:9px; user-select:all; }
 #tfaForm .buttons { margin-top:16px; }
+
+.tfa-dlg { box-sizing: border-box; width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; margin: auto; padding: 22px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 14px; }
+.tfa-dlg::backdrop { background: rgba(0, 0, 0, .6); }
+.tfa-dlg .tfa-titel { margin: 0 0 10px; padding: 0; font-size: 1.05rem; font-weight: 650; }
+.tfa-dlg .tfa-uitleg { margin: 0; font-size: .92rem; line-height: 1.5; color: var(--soft); }
+.tfa-dlg .tfa-veld { display: block; margin-top: 14px; font-size: .85rem; color: var(--soft); }
+.tfa-dlg .tfa-veld input { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; }
+.tfa-dlg .tfa-fout { margin: 10px 0 0; font-size: .88rem; color: var(--red); } .tfa-dlg .tfa-fout:empty { display: none; }
+.tfa-dlg .tfa-knoppen { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; } .tfa-dlg .tfa-knoppen button { width: auto; margin: 0; }
+/* passkeys */
+.pk-lijst { margin-top: 14px; border: 1px solid var(--line); border-radius: 9px; } .pk-lijst[hidden] { display: none; }
+.pk-rij { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 12px; } .pk-rij + .pk-rij { border-top: 1px solid var(--line); }
+.pk-rij b { font-size: .92rem; font-weight: 600; } .pk-rij small { display: block; font-size: .8rem; color: var(--soft); overflow-wrap: anywhere; } .pk-rij > span { min-width: 0; } .pk-rij button { flex: none; width: auto; margin: 0; }
+/* de passkeyknop is in elke app gelijk: zwart met witte tekst, licht en donker */
+button.pk-login { display: flex !important; align-items: center; justify-content: center; gap: 8px; width: 100%; background: #000 !important; color: #fff !important; border: 1px solid rgba(255, 255, 255, .24) !important; box-shadow: none !important; }
+button.pk-login:hover { background: #1c1c1e !important; } button.pk-login svg { flex: none; stroke: currentColor; } button.pk-login[hidden] { display: none !important; }
+#pkLogin { margin-top:10px; padding:12px; border-radius:10px; font-weight:600; }
+.tfa-dlg .tfa-titel { text-transform:none; letter-spacing:0; color:var(--text); font-size:1.3rem; }
+.tfa-dlg { background:color-mix(in srgb, var(--bg) 96%, transparent); }

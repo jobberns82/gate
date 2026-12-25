@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 1.14.0 (2026-12-25)
+
+- Inloggen met een passkey (Face ID, Touch ID of toegangscode), zonder wachtwoord en code. Toevoegen bij Instellingen › Passkeys, met je wachtwoord
+- De knop op het inlogscherm verschijnt alleen als er voor dat adres een passkey is. Passkeys werken via een https-adres met een domeinnaam, niet via een IP-adres
+- Staat in `passkeys.json` in de datamap; alleen de openbare sleutel wordt bewaard. Je wachtwoord (en 2FA) blijven gewoon werken
+
 ## 1.13.0 (2026-12-24)
 
 - Tweestapsverificatie met een code uit een authenticator-app (bijvoorbeeld Wachtwoorden op de iPhone). Aanzetten bij Instellingen: scan de QR-code, vul de code in en bewaar de 8 herstelcodes

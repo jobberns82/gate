@@ -91,6 +91,23 @@ class Auth:
                     self._fail(client, "De code klopt niet. Probeer de nieuwe code.")
             return self._session()
 
+    def verify(self, password, client):
+        """Wachtwoord opnieuw controleren, om een passkey toe te voegen."""
+        with self.lock:
+            self._verify(password, client)
+
+    def login_passkey(self, passkeys, body, client):
+        """Het apparaat controleert Face ID, Touch ID of de toegangscode, dus er is geen aparte code nodig."""
+        with self.lock:
+            if not self.configured:
+                raise AuthError("Stel eerst een wachtwoord in.")
+            self._guard(client)
+            try:
+                passkeys.verify(body)
+            except ValueError as e:
+                self._fail(client, str(e))
+            return self._session()
+
     def confirm(self, password, code, client):
         """Wachtwoord en code opnieuw controleren, bijvoorbeeld om tweestapsverificatie uit te zetten."""
         with self.lock:

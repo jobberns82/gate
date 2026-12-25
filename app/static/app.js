@@ -573,6 +573,7 @@ async function start() {
     $("loginForm").querySelector("button").textContent = first ? "Wachtwoord instellen" : "Inloggen";
     $("loginForm").dataset.first = first ? "1" : "";
     $("codeField").hidden = true;
+    if (first) $("pkLogin").hidden = true; else passkeys.toon($("pkLogin"));
     return;
   }
   $("version").textContent = `Gate ${session.version}`;
@@ -594,6 +595,10 @@ $("refresh").addEventListener("click", () => load(true));
 $("menu").addEventListener("click", () => {
   $("menu").setAttribute("aria-expanded", document.querySelector("header").classList.toggle("open"));
 });
+
+const passkeys = passkeyUi({ app: "Gate", post: (path, body) => api(`/api/${path}`, body), klas: { ja: "primary", nee: "secondary" } });
+passkeys.koppel($("pkLogin"), { klaar: async () => { $("loginForm").reset(); await start(); }, fout: (text) => { $("loginError").className = "error"; $("loginError").textContent = text; } });
+$("pkButton").addEventListener("click", () => passkeys.beheer().catch((e) => { $("pkText").textContent = e.message; }));
 
 $("loginForm").addEventListener("submit", async (event) => {
   event.preventDefault();

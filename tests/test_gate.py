@@ -1,3 +1,5 @@
+import hashlib
+import base64
 import copy, json, os, tempfile, threading, unittest, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -703,6 +705,95 @@ class ServerTest(unittest.TestCase):
         clients.CF_API = "http://127.0.0.1:1"
         result = self.call("/api/overview")[1]
         self.assertIn("niet bereikbaar", result["errors"][0])
+
+
+class PasskeyTest(ServerTest):
+    """Passkeys: een nagebouwd apparaat met een echte sleutel, en alle manieren waarop het fout moet gaan."""
+    PW = "proefwachtwoord"
+    HOST = "gate.voorbeeld.nl"
+    ADRES = "https://gate.voorbeeld.nl"
+
+    def setUp(self):
+        super().setUp()
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        self.key, self.other = ec.generate_private_key(ec.SECP256R1()), ec.generate_private_key(ec.SECP256R1())
+        self.pub = self.key.public_key().public_bytes(serialization.Encoding.DER,
+                                                      serialization.PublicFormat.SubjectPublicKeyInfo)
+        self.id = os.urandom(20)
+
+    def ready(self):
+        self.assertEqual(self.call("/api/setup", {"password": self.PW})[0], 200)
+
+    @staticmethod
+    def b64(data):
+        return base64.urlsafe_b64encode(data).decode().rstrip("=")
+
+    def auth(self, flags, count, host=None):
+        return hashlib.sha256((host or self.HOST).encode()).digest() + bytes([flags]) + count.to_bytes(4, "big")
+
+    def client(self, kind, challenge, origin=None):
+        return json.dumps({"type": kind, "challenge": challenge, "origin": origin or self.ADRES}).encode()
+
+    def add(self, password=None, **o):
+        status, start = self.call("/api/passkeys/start", {"wachtwoord": password or self.PW})
+        if status != 200:
+            return status
+        auth = self.auth(o.get("flags", 0x45), 0, o.get("host")) + bytes(16) + len(self.id).to_bytes(2, "big") + self.id
+        body = {"id": self.b64(self.id), "auth": self.b64(auth), "sleutel": self.b64(self.pub), "alg": -7, "naam": "Test",
+                "client": self.b64(self.client("webauthn.create", start["challenge"], o.get("origin")))}
+        return self.call("/api/passkeys/nieuw", body, {"Origin": o.get("origin") or self.ADRES, "Sec-Fetch-Site": "same-origin"})[0]
+
+    def answer(self, **o):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        challenge = self.call("/api/passkey/vraag", {"host": self.HOST})[1]["challenge"]
+        client = self.client("webauthn.get", challenge, o.get("origin"))
+        auth = self.auth(o.get("flags", 5), o.get("count", 0), o.get("host"))
+        sign = o.get("key", self.key).sign(auth + hashlib.sha256(client).digest(), ec.ECDSA(hashes.SHA256()))
+        return {"id": self.b64(self.id), "client": self.b64(client), "auth": self.b64(auth), "handtekening": self.b64(sign)}
+
+    def login(self, body):
+        self.cookie = ""
+        return self.call("/api/passkey/inloggen", body)[0]
+
+    def test_add_login_remove(self):
+        self.ready()
+        self.assertEqual(self.add("fout wachtwoord"), 403)
+        self.assertEqual(self.add(origin="http://gate.voorbeeld.nl"), 400)
+        self.assertEqual(self.add(host="nep.voorbeeld.nl"), 400)
+        self.assertEqual(self.add(flags=0x41), 400)
+        self.assertEqual(self.add(), 200)
+        session = self.cookie
+        self.assertTrue(self.call("/api/passkey/vraag", {"host": self.HOST})[1]["kan"])
+        self.assertFalse(self.call("/api/passkey/vraag", {"host": "192.168.1.2"})[1]["kan"])
+        good = self.answer()
+        self.assertEqual(self.login(good), 200)
+        self.assertTrue(self.call("/api/session")[1]["logged_in"])
+        self.assertEqual(self.login(good), 403)  # hetzelfde antwoord nog eens
+        self.app.auth.fails.clear()
+        for wrong in ({"key": self.other}, {"origin": "https://nep.example"}, {"host": "nep.example"}, {"flags": 1}):
+            self.assertEqual(self.login(self.answer(**wrong)), 403, wrong)
+            self.assertFalse(self.call("/api/session")[1]["logged_in"])
+        self.app.auth.fails.clear()
+        self.cookie = session
+        self.assertEqual(self.call("/api/passkeys/weg", {"id": self.b64(self.id)})[0], 200)
+        self.assertEqual(self.login(self.answer()), 403)
+
+    def test_needs_login_and_home(self):
+        self.ready()
+        self.cookie = ""
+        self.assertEqual(self.call("/api/passkeys/start", {"wachtwoord": self.PW})[0], 401)
+        self.assertEqual(self.call("/api/passkeys/lijst", {})[0], 401)
+        self.assertEqual(self.call("/api/passkey/inloggen", {}, {"Cf-Ray": "x"})[0], 403)
+
+    def test_limit(self):
+        self.ready()
+        for _ in range(5):
+            self.assertEqual(self.login({}), 403)
+        status, result = self.call("/api/passkey/inloggen", {})
+        self.assertEqual(status, 403)
+        self.assertIn("Te veel", result["error"])
 
 
 class TfaTest(ServerTest):

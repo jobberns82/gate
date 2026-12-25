@@ -14,6 +14,7 @@ from .journal import Journal
 from .notify import Notifier
 from .push import Push
 from .reach import Reach
+from .passkey import Passkeys
 from .tfa import DEVICE_DAYS, Tfa
 
 log = logging.getLogger("gate")
@@ -27,7 +28,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml",
          ".json": "application/manifest+json"}
 FILES = {"/": "index.html", **{f"/{n}": n for n in (
-    "app.js", "style.css", "theme.js", "logo.svg", "qr.js", "icon.png", "apple-touch-icon.png", "manifest.json", "sw.js")}}
+    "app.js", "style.css", "theme.js", "logo.svg", "qr.js", "passkey-ui.js", "icon.png", "apple-touch-icon.png", "manifest.json", "sw.js")}}
 
 
 class App:
@@ -35,6 +36,7 @@ class App:
         os.makedirs(data_dir, exist_ok=True)
         self.config = Config(os.path.join(data_dir, "config.json"))
         self.tfa = Tfa(os.path.join(data_dir, "tfa.json"))
+        self.passkeys = Passkeys(os.path.join(data_dir, "passkeys.json"))
         self.auth = Auth(os.path.join(data_dir, "auth.json"), self.tfa)
         paused = Paused(os.path.join(data_dir, "uitgezet.json"))
         stops = Paused(os.path.join(data_dir, "noodstop.json"))
@@ -199,7 +201,9 @@ def make_handler(app):
                 if path == "/api/setup":
                     if not self.direct():
                         return self.send(403, {"error": "Stel het wachtwoord in via het IP-adres van de server."})
-                    return self.send(200, {"ok": True}, cookie=app.auth.setup(body.get("password")))
+                    token = app.auth.setup(body.get("password"))
+                    app.passkeys.clear()  # een nieuw wachtwoord na een reset: oude passkeys vervallen
+                    return self.send(200, {"ok": True}, cookie=token)
                 if path == "/api/login":
                     code = body.get("code")
                     try:
@@ -209,8 +213,29 @@ def make_handler(app):
                         return self.send(401, {"error": str(e), "need2fa": True})
                     device = app.tfa.device_cookie() if code and body.get("remember") is True and app.tfa.enabled else None
                     return self.send(200, {"ok": True}, cookie=token, device=device)
+                if path == "/api/passkey/vraag":
+                    return self.send(200, {"challenge": app.passkeys.challenge(), "kan": app.passkeys.has(body.get("host"))})
+                if path == "/api/passkey/inloggen":
+                    try:
+                        return self.send(200, {"ok": True}, cookie=app.auth.login_passkey(app.passkeys, body, self.client()))
+                    except AuthError as e:
+                        return self.send(403, {"error": str(e)})
                 if not app.auth.check(self.token()):
                     return self.send(401, {"error": "Log eerst in."})
+                if path == "/api/passkeys/lijst":
+                    return self.send(200, {"lijst": app.passkeys.list()})
+                if path == "/api/passkeys/start":
+                    try:
+                        app.auth.verify(body.get("wachtwoord"), self.client())
+                    except AuthError as e:
+                        return self.send(403, {"error": str(e)})  # geen 401: de pagina zou uitloggen
+                    return self.send(200, app.passkeys.start("Gate"))
+                if path == "/api/passkeys/nieuw":
+                    app.passkeys.add(body, self.headers.get("Origin"))
+                    return self.send(200, {"ok": True})
+                if path == "/api/passkeys/weg":
+                    app.passkeys.remove(body.get("id"))
+                    return self.send(200, {"ok": True})
                 if path == "/api/logout":
                     app.auth.logout(self.token())
                     return self.send(200, {"ok": True}, cookie="")

@@ -44,6 +44,7 @@
       <p class="help">Geen toegang tot je telefoon? Vul een herstelcode in.</p>
     </div>
     <button type="submit" class="primary">Inloggen</button>
+    <button type="button" class="pk-login" id="pkLogin" hidden>Inloggen met passkey</button>
     <p id="loginError" class="error" role="status"></p>
   </form>
 </section>
@@ -152,6 +153,11 @@
     <p class="help" id="tfaText"></p>
     <div class="buttons"><button type="button" id="tfaButton" class="secondary"></button></div>
   </div>
+  <div class="card" id="pkCard">
+    <h4>Passkeys</h4>
+    <p class="help" id="pkText">Inloggen met Face ID of Touch ID, zonder wachtwoord en code.</p>
+    <div class="buttons"><button type="button" id="pkButton" class="secondary">Beheren…</button></div>
+  </div>
   <form class="card" id="passwordForm">
     <h4>Wachtwoord</h4>
     <input type="text" name="username" autocomplete="username" value="gate" hidden>
@@ -216,6 +222,7 @@
   </form>
 </dialog>
 <script src="/qr.js"></script>
+<script src="/passkey-ui.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
