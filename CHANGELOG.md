@@ -1,5 +1,16 @@
 # Wijzigingen
 
+## 2.0.0 (2026-12-28)
+
+- Nieuw uiterlijk in de stijl van glassOS: zijbalk met Overzicht, Meldingen, Certificaten, Cloudflare, Inlogpogingen, Logboek en Instellingen. De noodstop staat apart onderaan. Op een telefoon zit het menu achter een knop
+- Een dienst toevoegen, bekijken, bewerken en controleren gebeurt op een eigen pagina. Vensters zijn er alleen nog voor bevestigen en voor codes
+- Meldingen staan bij elkaar op één pagina, losse DNS-records op de pagina Cloudflare met een knop om ze te verwijderen
+- Automatisch verversen laat ingevulde velden met rust en tekent alleen opnieuw als er iets veranderd is
+- Valt de verbinding weg, dan blijft het overzicht staan met een melding. Een verlopen sessie geeft het inlogscherm
+- Een wijziging kan niet dubbel worden verstuurd. Verlaat je de pagina terwijl Gate bezig is, dan volgt de uitkomst als melding
+- Het venster met herstelcodes sluit alleen nog met Klaar
+- Strenger beveiligingsbeleid voor de pagina. De werking van proxy, certificaten, Cloudflare en inloggen is niet gewijzigd
+
 ## 1.14.0 (2026-12-25)
 
 - Inloggen met een passkey (Face ID, Touch ID of toegangscode), zonder wachtwoord en code. Toevoegen bij Instellingen › Passkeys, met je wachtwoord

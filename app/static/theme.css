@@ -1,0 +1,25 @@
+:root {
+  --text: #17202e; --soft: #5d6b80; --line: rgba(23, 32, 46, .09); --accent: #4f62e8;
+  --glass: rgba(255, 255, 255, .55); --edge: rgba(255, 255, 255, .75); --field: rgba(255, 255, 255, .7);
+  --shade: 0 8px 30px rgba(31, 45, 80, .09); --red: #d33a4a; --amber: #a86a00; --green: #1f9d68;
+  --base: #e9edf6; --blob1: #a8d8ff; --blob2: #cdbcff; --blob3: #b9efdc; --menu: rgba(250, 251, 255, .94);
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --text: #e7ecf5; --soft: #93a0b6; --line: rgba(255, 255, 255, .08); --accent: #8b9bff;
+  --glass: rgba(24, 30, 46, .55); --edge: rgba(255, 255, 255, .09); --field: rgba(8, 12, 22, .45);
+  --shade: 0 10px 34px rgba(0, 0, 0, .35); --red: #ff6b78; --amber: #f0b44c; --green: #4fd39a;
+  --base: #0c101b; --blob1: #173d66; --blob2: #35266b; --blob3: #0f4a45; --menu: rgba(26, 32, 48, .96);
+  color-scheme: dark;
+}
+.backdrop {
+  position: fixed; inset: 0; z-index: -1; background:
+    radial-gradient(46vmax 40vmax at 8% 6%, var(--blob1), transparent 70%),
+    radial-gradient(52vmax 44vmax at 96% 18%, var(--blob2), transparent 70%),
+    radial-gradient(48vmax 40vmax at 55% 108%, var(--blob3), transparent 70%),
+    var(--base);
+}
+.glass {
+  background: var(--glass); border: 1px solid var(--edge); border-radius: 16px; box-shadow: var(--shade);
+  -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%);
+}
