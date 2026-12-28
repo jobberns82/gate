@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 2.0.1 (2026-12-28)
+
+- Nieuwe dienst en Extern bereikbaar maken: één formulier van boven naar beneden met de knoppen onderaan, daaronder wat Gate gaat doen
+- Ongebruikte stijlregels verwijderd
+
 ## 2.0.0 (2026-12-28)
 
 - Nieuw uiterlijk in de stijl van glassOS: zijbalk met Overzicht, Meldingen, Certificaten, Cloudflare, Inlogpogingen, Logboek en Instellingen. De noodstop staat apart onderaan. Op een telefoon zit het menu achter een knop

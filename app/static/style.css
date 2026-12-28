@@ -50,8 +50,6 @@ main { padding: 16px 22px 40px; min-width: 0; max-width: 1500px; width: 100%; ma
 .card { display: flex; flex-direction: column; gap: 10px; }
 .card > .foot { margin-top: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 .rows > .row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 3px 0; }
-.rows > button.row { width: 100%; text-align: left; }
-.rows > .row > svg { width: 17px; height: 17px; flex: none; }
 .rows > .row + .row { border-top: 1px solid var(--line); }
 .cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .segment { display: inline-flex; padding: 2px; border-radius: 20px; background: var(--line); }
