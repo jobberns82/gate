@@ -1,6 +1,6 @@
 import hashlib
 import base64
-import copy, json, os, tempfile, threading, unittest, urllib.error, urllib.request
+import copy, json, os, re, tempfile, threading, unittest, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from pathlib import Path
@@ -9,6 +9,7 @@ from unittest import mock
 import fake
 from app import check, clients, docker, engine as engine_module, overview, ports
 from app import certs as certs_module
+from app import server as server_module
 from app.certs import number as certs_number
 from app.clients import ApiError
 from app.config import Config
@@ -629,6 +630,33 @@ class DockerTest(unittest.TestCase):
         docker.coverage(found, hosts)
         self.assertEqual([(c["name"], c["covered"]) for c in found], [("dock", False), ("fotos", True), ("intern", False)])
         self.assertEqual(found[1]["hosts"], ["foto.voorbeeld.nl"])
+
+
+class StaticTest(unittest.TestCase):
+    """De schermen bestaan uit losse bestanden: elk bestand dat de pagina nodig heeft, moet ook echt te laden zijn."""
+    FOLDER = Path(server_module.STATIC)
+
+    def test_every_file_is_served_and_exists(self):
+        self.assertEqual(set(server_module.FILES.values()), {p.name for p in self.FOLDER.iterdir()})
+
+    def test_imports_and_links_exist(self):
+        page = (self.FOLDER / "index.html").read_text()
+        wanted = re.findall(r'(?:src|href)="/([^"]+)"', page)
+        for script in self.FOLDER.glob("*.js"):
+            for names, target in re.findall(r'import \{([^}]+)\} from "\./([^"]+)"', script.read_text()):
+                wanted.append(target)
+                source = (self.FOLDER / target).read_text()
+                for name in names.split(","):
+                    self.assertRegex(source, rf"export (async )?(function|const|class) {name.strip()}\b", f"{script.name}: {name}")
+        self.assertGreater(len(wanted), 10)
+        for name in wanted:
+            self.assertIn(f"/{name}", server_module.FILES)
+
+    def test_no_inline_code_or_raw_html(self):
+        page = (self.FOLDER / "index.html").read_text()
+        self.assertNotRegex(page, r"<script>|<style|style=|\son\w+=")  # dat houdt het beveiligingsbeleid ook tegen
+        for name in ("app", "core", "store", "actions", "pages", "service", "settings"):
+            self.assertNotRegex((self.FOLDER / f"{name}.js").read_text(), r"innerHTML|insertAdjacentHTML|eval\(|document\.write")
 
 
 class ServerTest(unittest.TestCase):

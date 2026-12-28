@@ -3,7 +3,8 @@
 - Eigenaar: Job. Altijd Nederlands. Rustig, één kleine genummerde stap tegelijk bij handelingen op de server; wacht op "done"/"check".
 - Claude doet alle wijzigingen, commits en versies.
 - Deze repository is openbaar: geen tokens, wachtwoorden, eigen domein, e-mailadressen of IP-adressen van thuis in code, tests of tekst.
-- Python zonder extra pakketten voor de app zelf (uitzonderingen: `cryptography`, en `certbot` met de Cloudflare-plug-in als hulpprogramma voor certificaten). Nginx draait in dezelfde container. Frontend in `app/static/`. Huisstijl: indigo, donker en licht, logo is een hangslot met een poort.
+- Python zonder extra pakketten voor de app zelf (uitzonderingen: `cryptography`, en `certbot` met de Cloudflare-plug-in als hulpprogramma voor certificaten). Nginx draait in dezelfde container. Logo is een hangslot met een poort.
+- Frontend in `app/static/` (sinds 2.0.0 in de stijl van glassOS, ES-modules zonder pakketten): `core.js` (hulpmiddelen), `store.js` (gegevens en verversen), `actions.js` (een wijziging uitvoeren), `pages.js`, `service.js` (dienst toevoegen en bewerken), `settings.js`, `app.js` (schil en inloggen). `theme.css` en deel 1 van `style.css` zijn gelijk aan glassOS. Een nieuw bestand ook in `FILES` in `app/server.py` zetten. Toevoegen en bewerken op een eigen pagina, vensters alleen om te bevestigen. Geen inline stijl of script (beveiligingsbeleid).
 - Wijzigingen alleen via `app/actions.py`, na bevestiging. Nooit andere DNS-records, routes of proxy hosts overschrijven.
 - Gate is zelf de reverse proxy (`app/engine.py`). Alles wat in de Nginx-config komt, wordt eerst gecontroleerd; een afgekeurde config wordt teruggezet.
 - Na elke wijziging: versie in `VERSIE` ophogen, CHANGELOG.md bijwerken, testen en committen. **Pushen alleen als Job het zegt**, nooit direct na een wijziging.

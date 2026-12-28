@@ -28,7 +28,8 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml",
          ".json": "application/manifest+json"}
 FILES = {"/": "index.html", **{f"/{n}": n for n in (
-    "app.js", "style.css", "theme.js", "logo.svg", "qr.js", "passkey-ui.js", "icon.png", "apple-touch-icon.png", "manifest.json", "sw.js")}}
+    "app.js", "core.js", "store.js", "actions.js", "pages.js", "service.js", "settings.js", "theme.js", "qr.js", "passkey-ui.js", "sw.js",
+    "theme.css", "style.css", "logo.svg", "icon.png", "apple-touch-icon.png", "manifest.json")}}
 
 
 class App:
@@ -95,7 +96,8 @@ def make_handler(app):
                 self.send_header(name, value)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'self'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'self'; "
+                             "base-uri 'none'; form-action 'self'; object-src 'none'")
             if cookie is not None:
                 secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
                 age = SESSION_SECONDS if cookie else 0

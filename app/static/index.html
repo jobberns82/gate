@@ -3,226 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gate</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Gate">
+<meta name="theme-color" content="#0c101b">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="icon" type="image/svg+xml" href="/logo.svg">
-<script src="/theme.js"></script>
-<meta name="theme-color" content="#07080b">
 <link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/style.css">
-<title>Gate</title>
+<script src="/theme.js"></script>
 </head>
 <body>
-<header>
-  <div class="title"><img src="/logo.svg" alt=""><h1>Ga<span>te</span></h1></div>
-  <nav id="tabs" hidden>
-    <button data-tab="services" class="active">Overzicht</button>
-    <button data-tab="logins">Inlogpogingen</button>
-    <button data-tab="log">Logboek</button>
-    <button data-tab="settings" class="only-menu">Instellingen</button>
-  </nav>
-  <div class="right">
-    <button type="button" id="refresh" class="icon-button" title="Opnieuw uitlezen" aria-label="Opnieuw uitlezen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 5.700"/><path d="M20 5v6h-6"/></svg></button>
-    <div id="theme" class="seg" role="group" aria-label="Weergave"><button type="button" data-theme-value="auto">Auto</button><button type="button" data-theme-value="light" aria-label="Licht"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.900 4.900l1.400 1.400M17.700 17.700l1.400 1.400M4.900 19.100l1.400-1.400M17.700 6.300l1.400-1.400"/></svg></button><button type="button" data-theme-value="dark" aria-label="Donker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8 8 0 1 1 9.500 4a6.500 6.500 0 0 0 10.500 10.500z"/></svg></button></div>
-    <button type="button" id="gear" class="icon-button gear" data-tab="settings" title="Instellingen" aria-label="Instellingen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.400 15a1.700 1.700 0 0 0 .3 1.800l.1.100a2 2 0 1 1-2.800 2.800l-.1-.1a1.700 1.700 0 0 0-1.800-.3 1.700 1.700 0 0 0-1 1.500V21a2 2 0 1 1-4 0v-.1a1.700 1.700 0 0 0-1.100-1.500 1.700 1.700 0 0 0-1.800.3l-.1.1a2 2 0 1 1-2.800-2.800l.1-.1a1.700 1.700 0 0 0 .3-1.800 1.700 1.700 0 0 0-1.500-1H3a2 2 0 1 1 0-4h.1a1.700 1.700 0 0 0 1.500-1.100 1.700 1.700 0 0 0-.3-1.800l-.1-.1a2 2 0 1 1 2.800-2.800l.1.100a1.700 1.700 0 0 0 1.800.3H9a1.700 1.700 0 0 0 1-1.500V3a2 2 0 1 1 4 0v.1a1.700 1.700 0 0 0 1 1.500 1.700 1.700 0 0 0 1.800-.3l.1-.1a2 2 0 1 1 2.800 2.800l-.1.100a1.700 1.700 0 0 0-.3 1.800V9a1.700 1.700 0 0 0 1.500 1H21a2 2 0 1 1 0 4h-.1a1.700 1.700 0 0 0-1.500 1z"/></svg></button>
-    <button type="button" id="menu" class="menu" aria-label="Menu" aria-expanded="false" aria-controls="tabs" hidden><i></i><i></i><i></i></button>
-  </div>
-</header>
-
-<section id="login" class="card" hidden>
-  <div class="brand"><img src="/logo.svg" alt=""><h1>Ga<span>te</span></h1></div>
-  <h2 id="loginTitle">Inloggen</h2>
-  <p class="help" id="loginHelp"></p>
-  <form id="loginForm">
-    <input type="text" name="username" autocomplete="username" value="gate" hidden>
-    <label>Wachtwoord<input name="password" type="password" autocomplete="current-password" required></label>
-    <label id="repeat" hidden>Herhaal wachtwoord<input name="again" type="password" autocomplete="new-password"></label>
-    <div id="codeField" hidden>
-      <label>Code uit je authenticator-app<input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" spellcheck="false"></label>
-      <label class="check"><input type="checkbox" name="remember" checked> Onthoud dit apparaat 30 dagen</label>
-      <p class="help">Geen toegang tot je telefoon? Vul een herstelcode in.</p>
-    </div>
-    <button type="submit" class="primary">Inloggen</button>
-    <button type="button" class="pk-login" id="pkLogin" hidden>Inloggen met passkey</button>
-    <p id="loginError" class="error" role="status"></p>
-  </form>
-</section>
-<div id="loginVoet" class="login-voet" hidden><span id="loginVersie" class="login-versie"></span><div id="themeLogin" class="seg" role="group" aria-label="Weergave"><button type="button" data-theme-value="auto">Auto</button><button type="button" data-theme-value="light" aria-label="Licht"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.900 4.900l1.400 1.400M17.700 17.700l1.400 1.400M4.900 19.100l1.400-1.400M17.700 6.300l1.400-1.400"/></svg></button><button type="button" data-theme-value="dark" aria-label="Donker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8 8 0 1 1 9.500 4a6.500 6.500 0 0 0 10.500 10.500z"/></svg></button></div></div>
-
-<main hidden>
-<div id="messages" role="status"></div>
-
-<section id="services" data-page>
-  <div class="card hero grey" id="hero"><div class="dot"></div><div><h2>Laden…</h2><p></p></div></div>
-  <div id="attentionBlock" hidden><h3>Meldingen</h3><div id="attention" class="card list"></div></div>
-  <div class="toolbar">
-    <div class="filters" id="filters">
-      <button type="button" data-filter="all" class="on">Alles<span class="n" id="countAll"></span></button>
-      <button type="button" data-filter="outside">Extern<span class="n" id="countOutside"></span></button>
-      <button type="button" data-filter="home">Intern<span class="n" id="countHome"></span></button>
-      <button type="button" data-filter="attention">Meldingen<span class="n" id="countAttention"></span></button>
-    </div>
-    <div class="searchbox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="search" placeholder="Zoeken" aria-label="Zoeken"></div>
-    <button type="button" id="addButton" class="add" title="Dienst toevoegen" aria-label="Dienst toevoegen">+ Dienst toevoegen</button>
-  </div>
-  <div class="table">
-    <div class="thead" aria-hidden="true"><span>Dienst</span><span class="cols"><span>Adres</span><span>Beveiliging</span><span>Doel</span></span><span></span></div>
-    <div id="serviceList" class="services"></div>
-  </div>
-  <p class="help">Selecteer een regel voor de status van proxy, tunnel en DNS.</p>
-  <div class="buttons emergency" id="emergency" hidden>
-    <button type="button" class="primary" id="resumeButton" hidden>Alle externe toegang hervatten</button>
-    <button type="button" class="danger small" id="stopButton">Noodstop: alle externe toegang stoppen</button>
-  </div>
-</section>
-
-<section id="logins" data-page hidden>
-  <h3>Sessies intrekken</h3>
-  <form id="revokeForm" class="card toolbar">
-    <input type="email" name="email" list="emails" placeholder="E-mailadres" aria-label="E-mailadres" required autocomplete="off">
-    <datalist id="emails"></datalist>
-    <button type="submit" class="secondary">Sessies intrekken</button>
-  </form>
-  <h3>Recente inlogpogingen via Cloudflare Access</h3>
-  <div id="loginList" class="card list"></div>
-</section>
-
-<section id="log" data-page hidden>
-  <h3>Wijzigingen</h3>
-  <div id="logList" class="card list"></div>
-</section>
-
-<section id="settings" data-page hidden>
-<div class="halves">
-<form id="form" class="card" autocomplete="off">
-  <h4>Koppelingen</h4>
-  <label>Domein<input name="domain" placeholder="voorbeeld.nl" autocapitalize="none"></label>
-  <label>Cloudflare API-token<input name="cf_token" type="password" autocomplete="new-password"></label>
-  <label>IP-adres van deze server<input name="server_ip" placeholder="192.168.1.10" inputmode="decimal" autocapitalize="none"></label>
-  <p class="help">Adres waarop Gate bereikbaar is. Gebruik hetzelfde adres in tunnelroutes en lokale DNS.</p>
-  <label>E-mailadres voor certificaten<input name="cert_email" type="email" autocomplete="off"></label>
-  <p class="help">Voor waarschuwingen van Let's Encrypt.</p>
-  <label class="check"><input type="checkbox" name="acme_staging"> Testcertificaten (Let's Encrypt staging)</label>
-  <div class="buttons"><button type="submit" class="primary">Opslaan en testen</button></div>
-  <p id="saved" role="status"></p>
-</form>
-<div>
-  <h3>Tunnel</h3><div id="tunnels" class="card list"></div>
-  <h3>Certificaten</h3><div id="certs" class="card list"></div>
-  <div class="card">
-    <h4>Rechten van het Cloudflare-token</h4>
-    <ul class="rights">
-      <li>Account · Cloudflare Tunnel · <b>Edit</b></li>
-      <li>Account · Access: Apps and Policies · <b>Edit</b></li>
-      <li>Account · Access: Audit Logs · Read</li>
-      <li>Account · Access: Organizations · <b>Revoke</b></li>
-      <li>Zone · Zone · Read</li>
-      <li>Zone · DNS · <b>Edit</b></li>
-    </ul>
-    <p class="help">Certificaten gebruiken de DNS-validatie van Cloudflare. Er is geen open poort nodig.</p>
-  </div>
-  <div class="card" id="ignoredCard" hidden>
-    <h4>Containers zonder melding</h4>
-    <p class="help">Voor deze containers wordt ontbrekende toegang niet gemeld.</p>
-    <div id="ignoredList"></div>
-  </div>
-  <div class="card">
-    <h4>Pushmeldingen</h4>
-    <p id="pushState" role="status"></p>
-    <div id="pushTypes" hidden>
-      <label class="check"><input type="checkbox" name="denied"> Geweigerde inlogpoging</label>
-      <label class="check"><input type="checkbox" name="tunnel"> Tunnel niet verbonden</label>
-      <label class="check"><input type="checkbox" name="open"> Dienst extern zonder beveiliging</label>
-      <label class="check"><input type="checkbox" name="cert"> Certificaat verloopt binnenkort</label>
-      <label class="check"><input type="checkbox" name="down"> Dienst reageert niet meer</label>
-      <label class="check"><input type="checkbox" name="success"> Geslaagde inlog</label>
-      <p class="help">Geldt voor alle apparaten. Controle elke twee minuten.</p>
-    </div>
-    <div class="buttons"><button type="button" id="pushToggle" class="primary" hidden>Inschakelen</button><button type="button" id="pushTest" class="secondary" hidden>Testmelding</button></div>
-  </div>
-  <div class="card" id="backupCard">
-    <h4>Back-up</h4>
-    <p class="help">Bevat de instellingen en proxy hosts, zonder wachtwoord en Cloudflare-token.</p>
-    <div class="buttons"><button type="button" id="backupDownload" class="secondary">Back-up downloaden</button><button type="button" id="backupRestore" class="secondary">Terugzetten…</button></div>
-    <input type="file" id="backupFile" accept=".json,application/json" hidden>
-    <p id="backupState" role="status"></p>
-  </div>
-  <div class="card" id="tfaCard">
-    <h4>Tweestapsverificatie</h4>
-    <p class="help" id="tfaText"></p>
-    <div class="buttons"><button type="button" id="tfaButton" class="secondary"></button></div>
-  </div>
-  <div class="card" id="pkCard">
-    <h4>Passkeys</h4>
-    <p class="help" id="pkText">Inloggen met Face ID of Touch ID, zonder wachtwoord en code.</p>
-    <div class="buttons"><button type="button" id="pkButton" class="secondary">Beheren…</button></div>
-  </div>
-  <form class="card" id="passwordForm">
-    <h4>Wachtwoord</h4>
-    <input type="text" name="username" autocomplete="username" value="gate" hidden>
-    <label>Huidig wachtwoord<input name="old" type="password" autocomplete="current-password" required></label>
-    <label>Nieuw wachtwoord<input name="new" type="password" autocomplete="new-password" required></label>
-    <label>Herhaal nieuw wachtwoord<input name="again" type="password" autocomplete="new-password" required></label>
-    <div class="buttons"><button type="submit" class="secondary">Wachtwoord wijzigen</button><button type="button" id="logout" class="secondary">Uitloggen</button></div>
-    <p id="passwordState" role="status"></p>
-  </form>
-</div>
-</div>
-<p class="help" id="version"></p>
-</section>
-</main>
-<dialog id="tfaDialog">
-  <form id="tfaForm" autocomplete="off">
-    <h2 id="tfaTitle"></h2>
-    <div id="tfaBody"></div>
-    <p id="tfaError" class="error" role="status"></p>
-    <div class="buttons"><button type="submit" class="primary" id="tfaOk"></button><button type="button" class="secondary" id="tfaCancel">Annuleren</button></div>
-  </form>
-</dialog>
-<dialog id="dialog">
-  <form id="dialogForm" autocomplete="off">
-    <h2 id="dialogTitle"></h2>
-    <p class="help" id="dialogText"></p>
-    <div id="addFields">
-      <label id="containerField">Container<select name="container"></select></label>
-      <label id="nameField">Naam<span class="suffixed"><input name="name" autocapitalize="none" spellcheck="false" placeholder="files"><span id="suffix"></span></span></label>
-      <label id="kindField">Soort<select name="kind"><option value="proxy">Dienst (proxy)</option><option value="redirect">Doorverwijzing</option><option value="dead">404-pagina</option></select></label>
-      <div id="redirectFields" hidden>
-        <label>Doorsturen naar<input name="redirect_to" autocapitalize="none" spellcheck="false" placeholder="https://nieuw.voorbeeld.nl"></label>
-        <label class="check"><input type="checkbox" name="keep_path" checked> Pad en zoekopdracht meenemen</label>
-      </div>
-      <div id="proxyFields">
-        <div class="pair">
-          <label>IP-adres of hostnaam<input name="host" inputmode="decimal"></label>
-          <label>Poort<input name="port" inputmode="numeric" placeholder="8080"></label>
-        </div>
-        <label>Protocol<select name="scheme"><option value="http">http</option><option value="https">https</option></select></label>
-        <label>Certificaat<select name="certificate"></select></label>
-        <label class="check"><input type="checkbox" name="websockets"> Websockets aan</label>
-      </div>
-      <label class="check" id="outsideField"><input type="checkbox" name="outside"> Extern bereikbaar (via Cloudflare)</label>
-      <p class="help" id="keepHelp">Bij externe publicatie van een bestaande proxy host blijven de instellingen ongewijzigd.</p>
-    </div>
-    <div id="loginFields">
-      <label class="check" id="ownField"><input type="checkbox" name="own"> Aparte toegangscontrole voor deze dienst</label>
-      <label id="policyField">Toegestane gebruikers<select name="policy"></select></label>
-      <label>Sessieduur<select name="duration"></select></label>
-      <label id="emailsField"><span id="emailsLabel">E-mailadressen</span><textarea name="emails" rows="3" autocapitalize="none" spellcheck="false" placeholder="naam@voorbeeld.nl"></textarea></label>
-      <p class="help" id="emailsHelp">Eén e-mailadres per regel.</p>
-    </div>
-    <label class="check warning" id="sharedField"><input type="checkbox" name="shared_ok"> <span id="sharedText"></span></label>
-    <label class="check" id="proxyField"><input type="checkbox" name="delete_proxy" checked> Ook de proxy host verwijderen</label>
-    <label id="confirmField">Typ ter bevestiging <b id="confirmName"></b><input name="confirm" autocapitalize="none" spellcheck="false"></label>
-    <label class="check warning" id="openField"><input type="checkbox" name="allow_open"> Doorgaan zonder volledige toegangscontrole</label>
-    <div class="buttons"><button type="button" class="danger" id="dialogRemove">Toegangscontrole verwijderen</button><button type="button" class="secondary" id="dialogExternal" hidden></button></div>
-    <ul id="steps" class="steps" aria-live="polite"></ul>
-    <p id="dialogError" class="error" role="status"></p>
-    <div class="buttons"><button type="submit" class="primary" id="dialogOk"></button><button type="button" class="secondary" id="dialogCancel">Annuleren</button></div>
-  </form>
-</dialog>
+<div class="backdrop" aria-hidden="true"></div>
+<div id="root"><noscript>Gate heeft JavaScript nodig.</noscript></div>
+<div id="toasts" role="status" popover="manual"></div>
 <script src="/qr.js"></script>
 <script src="/passkey-ui.js"></script>
-<script src="/app.js"></script>
+<script type="module" src="/app.js"></script>
 </body>
 </html>
