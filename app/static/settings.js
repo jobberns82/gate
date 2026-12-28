@@ -1,5 +1,5 @@
 // Instellingen: koppelingen, pushmeldingen, containers zonder melding, back-up en beveiliging.
-import { h, api, button, field, check, dialog, toast } from "./core.js";
+import { h, api, button, field, check, dialog, codeDialog, toast } from "./core.js";
 import { store, load } from "./store.js";
 import { confirmAction, go } from "./actions.js";
 import { head, ignore } from "./pages.js";
@@ -146,18 +146,6 @@ function password() {
 
 function passkeys(app) {
   return card("Passkeys", h("p", { class: "soft" }, "Inloggen met Face ID, Touch ID of toegangscode, zonder wachtwoord en code."), foot(button("Beheren", () => app.passkeys.beheer())));
-}
-
-// Een venster met een formulier; de fout staat in het venster zelf.
-function codeDialog(title, content, label, submit) {
-  const error = h("p", { class: "small error", role: "alert" }), ok = h("button", { type: "submit", class: "btn primary" }, label);
-  const box = dialog(title, h("form", { class: "stack", autocomplete: "off", onsubmit: async (event) => {
-    event.preventDefault();
-    if (ok.disabled) return;
-    ok.disabled = true; error.textContent = "";
-    try { await submit(box); } catch (e) { error.textContent = e.message; }
-    ok.disabled = false;
-  } }, content, error, h("div", { class: "actions" }, button("Annuleren", () => box.close()), ok)));
 }
 
 function twoFactor(app) {

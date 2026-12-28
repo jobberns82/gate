@@ -1,6 +1,6 @@
 import hashlib
 import base64
-import copy, json, os, re, tempfile, threading, unittest, urllib.error, urllib.request
+import copy, io, json, os, re, tempfile, threading, unittest, urllib.error, urllib.request, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from pathlib import Path
@@ -701,6 +701,27 @@ class ServerTest(unittest.TestCase):
             "cert_email": "gate@voorbeeld.nl"})
         self.assertEqual(status, 200)
         self.assertNotIn("x" * 40, json.dumps(public))
+
+    def test_certificate_download_needs_password(self):
+        self.app.engine.certs = certs_module.Certs(self.folder.name)
+        live = Path(self.folder.name, "letsencrypt", "live", "voorbeeld.nl")
+        live.mkdir(parents=True)
+        for part in ("cert", "chain", "fullchain", "privkey"):
+            (live / f"{part}.pem").write_text(part)
+        path, wanted = "/api/certificates/download", certs_number("voorbeeld.nl")
+        self.assertEqual(self.call(path, {"id": wanted, "password": "proefwachtwoord"})[0], 401)  # niet ingelogd
+        self.configure()
+        self.assertEqual(self.call(path, {"id": wanted, "password": "fout"})[0], 403)
+        self.assertEqual(self.call(path, {"id": wanted})[0], 403)
+        self.assertEqual(self.call(path, {"id": "../../auth", "password": "proefwachtwoord"})[0], 404)
+        request = urllib.request.Request(self.url + path, json.dumps({"id": wanted, "password": "proefwachtwoord"}).encode(),
+                                         {"Content-Type": "application/json", "Cookie": self.cookie})
+        with urllib.request.urlopen(request) as r:
+            pack = zipfile.ZipFile(io.BytesIO(r.read()))
+            self.assertIn("certificaat-voorbeeld.nl.zip", r.headers["Content-Disposition"])
+        self.assertEqual(pack.read("voorbeeld.nl/privkey.pem"), b"privkey")
+        self.assertEqual(len(pack.namelist()), 4)
+        self.assertEqual(self.call("/api/log")[1]["items"][0]["title"], "Certificaat gedownload")
 
     def test_login_required_and_home_only(self):
         self.assertEqual(self.call("/api/overview")[0], 401)

@@ -2,7 +2,7 @@
 
 Zo is geen poort naar buiten nodig, ook niet voor diensten die alleen thuis bereikbaar zijn.
 """
-import logging, os, re, shutil, subprocess, threading, time, zlib
+import io, logging, os, re, shutil, subprocess, threading, time, zipfile, zlib
 from datetime import timezone
 
 from cryptography import x509
@@ -67,6 +67,20 @@ class Certs:
             if number(name) == certificate_id:
                 return os.path.join(self.live, name)
         return None
+
+    def bundle(self, certificate_id):
+        """(naam, zip) met de bestanden van één certificaat, of None. Bevat de geheime sleutel: alleen geven na het wachtwoord."""
+        folder = self.path(certificate_id)
+        if folder is None:
+            return None
+        name, data = os.path.basename(folder), io.BytesIO()
+        with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as pack:
+            for part in PARTS:
+                path = os.path.join(folder, f"{part}.pem")
+                if os.path.isfile(path):
+                    with open(path, "rb") as f:
+                        pack.writestr(f"{name}/{part}.pem", f.read())
+        return name, data.getvalue()
 
     def listing(self):
         result = []

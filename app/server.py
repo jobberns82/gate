@@ -238,6 +238,17 @@ def make_handler(app):
                 if path == "/api/passkeys/weg":
                     app.passkeys.remove(body.get("id"))
                     return self.send(200, {"ok": True})
+                if path == "/api/certificates/download":
+                    try:
+                        app.auth.verify(body.get("password"), self.client())  # er zit een geheime sleutel in
+                    except AuthError as e:
+                        return self.send(403, {"error": str(e)})  # geen 401: de pagina zou uitloggen
+                    found = app.engine.certs.bundle(body.get("id"))
+                    if found is None:
+                        return self.send(404, {"error": "Dit certificaat bestaat niet meer."})
+                    app.journal.add("Certificaat gedownload", found[0], True, [])
+                    return self.send(200, found[1], "application/zip",
+                                     headers={"Content-Disposition": f'attachment; filename="certificaat-{found[0]}.zip"'})
                 if path == "/api/logout":
                     app.auth.logout(self.token())
                     return self.send(200, {"ok": True}, cookie="")

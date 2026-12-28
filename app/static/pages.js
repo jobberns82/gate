@@ -1,6 +1,6 @@
 // Overzicht, meldingen, certificaten, Cloudflare, inlogpogingen en logboek.
 // Elke pagina tekent alleen opnieuw als haar gegevens echt veranderd zijn.
-import { h, api, icon, iconButton, iconLink, button, menu, dot, empty, when, plural } from "./core.js";
+import { h, api, icon, iconButton, iconLink, button, menu, dot, empty, field, codeDialog, download, when, plural } from "./core.js";
 import { store, load, place, level, editable, title, verdict, LOCKS, WHERE } from "./store.js";
 import { confirmAction, go } from "./actions.js";
 import { serviceMenu, serviceLink } from "./service.js";
@@ -103,14 +103,21 @@ export function alerts(page) {
   };
 }
 
+function askCertificate(c) {
+  const password = h("input", { type: "password", autocomplete: "current-password", required: true });
+  codeDialog("Certificaat downloaden", [h("p", { class: "soft" }, `Een zipbestand met het certificaat van ${c.name} en de geheime sleutel. Bewaar het op een veilige plek.`), field("Wachtwoord", password)], "Downloaden",
+    async (box) => { await download("/api/certificates/download", { id: c.id, password: password.value }, `certificaat-${c.name.replace("*.", "")}.zip`); box.close(); });
+}
+
 export function certificates(page) {
   const list = h("div", { class: "rows panel glass" });
   page.append(head("Certificaten"), list, h("p", { class: "small soft" }, "Certificaten komen van Let's Encrypt en worden automatisch vernieuwd. De controle loopt via DNS, een open poort is niet nodig."));
   return () => {
     const { data } = store;
-    list.replaceChildren(...(data.certificates.length ? data.certificates.map((c) => row(c.state, c.name,
+    list.replaceChildren(...(data.certificates.length ? data.certificates.map((c) => { const line = row(c.state, c.name,
       `${c.days < 0 ? "Verlopen op" : "Geldig tot"} ${new Date(c.expires).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" })}${c.in_use ? "" : " · niet in gebruik"}`,
-      c.days < 0 ? "" : `nog ${plural(c.days, "dag", "dagen")}`)) : [unavailable(data.known.certs, "Geen certificaten.")]));
+      c.days < 0 ? "" : `nog ${plural(c.days, "dag", "dagen")}`);
+      line.append(h("span", { class: "tools" }, iconButton("download", "Downloaden", () => askCertificate(c)))); return line; }) : [unavailable(data.known.certs, "Geen certificaten.")]));
   };
 }
 

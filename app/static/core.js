@@ -14,6 +14,7 @@ export function h(tag, props = {}, ...children) {
 }
 
 const PATHS = {
+  download: "M12 3v12M7 10l5 5 5-5M4 21h16",
   home: "M3 11l9-8 9 8M5 9v12h14V9", bell: "M6 9a6 6 0 0112 0c0 6 2.500 8 2.500 8h-17S6 15 6 9M10 21h4",
   lock: "M5 11h14v10H5zM8 11V7a4 4 0 018 0v4", cloud: "M7 18a5 5 0 01-.5-10A6 6 0 0118 9a4.500 4.500 0 01-.5 9z",
   users: "M16 20v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 10a4 4 0 100-8 4 4 0 000 8zM22 20v-2a4 4 0 00-3-3.900",
@@ -69,6 +70,18 @@ export async function api(path, body) {
   return data;
 }
 
+// Een bestand dat pas na controle wordt gegeven: ophalen en dan als download aanbieden.
+export async function download(path, body, name) {
+  let response;
+  try { response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+  catch (e) { throw new ApiError("Geen verbinding met Gate."); }
+  if (response.status === 401) onLoggedOut();
+  if (!response.ok) throw new ApiError((await response.json().catch(() => ({}))).error || "Er ging iets mis.", {}, response.status);
+  const url = URL.createObjectURL(await response.blob()), link = h("a", { href: url, download: name });
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 export function toast(message, kind = "") {
   const el = h("div", { class: `toast ${kind}` }, message), box = document.getElementById("toasts");
   box.append(el);
@@ -86,6 +99,18 @@ export function dialog(title, content, { lock = () => false } = {}) {
   document.body.append(el);
   el.showModal();
   return { el, close };
+}
+
+// Een venster met een formulier; de fout staat in het venster zelf.
+export function codeDialog(title, content, label, submit) {
+  const error = h("p", { class: "small error", role: "alert" }), ok = h("button", { type: "submit", class: "btn primary" }, label);
+  const box = dialog(title, h("form", { class: "stack", autocomplete: "off", onsubmit: async (event) => {
+    event.preventDefault();
+    if (ok.disabled) return;
+    ok.disabled = true; error.textContent = "";
+    try { await submit(box); } catch (e) { error.textContent = e.message; }
+    ok.disabled = false;
+  } }, content, error, h("div", { class: "actions" }, button("Annuleren", () => box.close()), ok)));
 }
 
 export function menu(anchor, items) {
