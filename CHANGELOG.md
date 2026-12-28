@@ -1,5 +1,9 @@
 # Wijzigingen
 
+## 2.1.0 (2026-12-28)
+
+- Certificaten downloaden: knop per certificaat op de pagina Certificaten. Het zipbestand bevat certificaat, keten en geheime sleutel. Gate vraagt daarvoor het wachtwoord en noteert de download in het logboek
+
 ## 2.0.1 (2026-12-28)
 
 - Nieuwe dienst en Extern bereikbaar maken: één formulier van boven naar beneden met de knoppen onderaan, daaronder wat Gate gaat doen
