@@ -67,6 +67,11 @@ function accessFields({ hint = "" } = {}) {
   f.nodes = [f.policyField, field("Sessieduur", f.duration), f.emailsField];
   return f;
 }
+// Formulierpagina: van boven naar beneden invullen, onderaan de knoppen, daaronder wat er gaat gebeuren.
+const formPage = (act, back, plan, oninput, ...content) => [
+  h("form", { class: "panel glass", onsubmit: act.run, oninput: (e) => { if (!act.feedback[0].contains(e.target)) { act.reset(); oninput?.(); } } },
+    ...content, act.feedback, h("div", { class: "actions start" }, act.submit, h("a", { class: "btn", href: back }, "Annuleren"))),
+  h("div", { class: "panel glass" }, h("h2", {}, "Wat Gate doet"), plan)];
 const pageHead = (back, text, ...extra) => h("div", { class: "head" }, iconLink("back", "Terug", back), h("h1", { class: "grow cut" }, text), ...extra);
 
 // ---------- nieuwe dienst ----------
@@ -115,14 +120,10 @@ export function create(page, [wanted]) {
     kind.value = "proxy"; draw();
   });
   name.addEventListener("input", () => { own = Boolean(name.value); });
-  const form = h("form", { class: "split", onsubmit: act.run, oninput: (e) => { if (!act.feedback[0].contains(e.target)) { act.reset(); draw(); } } },
-    h("div", { class: "panel glass" }, h("h2", {}, "Dienst"),
-      h("div", { class: "fields" }, choices.length ? field("Container", container, "wide") : null,
-        field("Naam", h("span", { class: "suffixed" }, name, h("span", {}, `.${data.domain}`))), field("Soort", kind), proxyBox, redirectBox),
-      h("h2", { class: "gap" }, "Toegang"), h("div", { class: "fields" }, check("Extern bereikbaar (via Cloudflare)", outside, "wide"), accessBox)),
-    h("div", { class: "panel glass" }, h("h2", {}, "Wat Gate doet"), plan, act.feedback,
-      h("div", { class: "actions start" }, act.submit, h("a", { class: "btn", href: "#/overzicht" }, "Annuleren"))));
-  page.append(pageHead("#/overzicht", "Nieuwe dienst"), form);
+  page.append(pageHead("#/overzicht", "Nieuwe dienst"), ...formPage(act, "#/overzicht", plan, draw,
+    h("h2", {}, "Dienst"), h("div", { class: "fields" }, choices.length ? field("Container", container, "wide") : null,
+      field("Naam", h("span", { class: "suffixed" }, name, h("span", {}, `.${data.domain}`))), field("Soort", kind), proxyBox, redirectBox),
+    h("h2", { class: "gap" }, "Toegang"), h("div", { class: "fields" }, check("Extern bereikbaar (via Cloudflare)", outside, "wide"), accessBox)));
   if (wanted) {  // vanuit een melding: deze container staat al gekozen
     const at = choices.findIndex((x) => x.c.name === wanted);
     if (at >= 0) { container.value = String(at); container.dispatchEvent(new Event("change")); }
@@ -136,11 +137,8 @@ function publish(page, s) {
   const act = runner({ path: "add", label: "Extern bereikbaar maken", title: `${title(s.label)} is extern bereikbaar`, done: toService(s.host),
     body: () => ({ kind: "proxy", outside: true, name: s.label, host: s.proxy.host, port: String(s.proxy.port || ""), scheme: s.proxy.scheme, websockets: s.proxy.websockets, certificate: "", ...a.values() }) });
   page.append(pageHead(serviceLink(s), `${title(s.label)} extern bereikbaar maken`),
-    h("form", { class: "split", onsubmit: act.run, oninput: (e) => { if (!act.feedback[0].contains(e.target)) act.reset(); } },
-      h("div", { class: "panel glass" }, h("h2", {}, "Toegang"), h("div", { class: "fields" }, a.nodes)),
-      h("div", { class: "panel glass" }, h("h2", {}, "Wat Gate doet"),
-        h("ol", { class: "plan small" }, h("li", {}, "Toegangscontrole instellen of controleren"), h("li", {}, `DNS-record voor ${s.host}`), h("li", {}, "Tunnelroute naar Gate"), h("li", {}, "De proxy host blijft ongewijzigd")),
-        act.feedback, h("div", { class: "actions start" }, act.submit, h("a", { class: "btn", href: serviceLink(s) }, "Annuleren")))));
+    ...formPage(act, serviceLink(s), h("ol", { class: "plan small" }, ["Toegangscontrole instellen of controleren", `DNS-record voor ${s.host}`, "Tunnelroute naar Gate",
+      "De proxy host blijft ongewijzigd"].map((text) => h("li", {}, text))), null, h("h2", {}, "Toegang"), h("div", { class: "fields" }, a.nodes)));
 }
 
 // ---------- één dienst ----------
