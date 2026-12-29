@@ -128,6 +128,9 @@ class FakeEngine:
     def read(self):
         return copy.deepcopy(D["hosts"]), copy.deepcopy(D["certs"])
 
+    def healthy(self):
+        return True
+
     def _fail(self, method):
         SEEN.append((method, "/api/nginx/proxy-hosts"))
         if any(m == method and part in "/api/nginx/proxy-hosts" for m, part in FAIL):
@@ -274,6 +277,35 @@ class EngineTest(unittest.TestCase):
         with self.assertRaises(ApiError):
             self.engine.update_host(1, {"forward_port": 9000})
         self.assertEqual(json.dumps(self.engine.hosts), before)
+        self.assertEqual(len(os.listdir(os.path.join(self.engine.root, "hosts"))), 1)
+
+    def test_unknown_name_on_https_gets_nothing(self):
+        self.engine.create_host(self.host())
+        self.assertNotIn("onbekend.conf", self.files())  # zonder certificaat luistert niets op 443
+        self.engine.certs.path = lambda number: "/cert"
+        self.engine.create_host(self.host(domain_names=["veilig.voorbeeld.nl"], certificate_id=1))
+        fallback = self.files()["onbekend.conf"]
+        self.assertIn("default_server", fallback)
+        self.assertIn("return 444;", fallback)
+
+    def test_stopped_nginx_refuses_changes_and_is_restarted(self):
+        self.engine.create_host(self.host())
+        self.engine.process = mock.Mock(poll=lambda: 1)
+        with self.assertRaises(ApiError):
+            self.engine.create_host(self.host(domain_names=["ander.voorbeeld.nl"]))
+        self.assertEqual(len(self.engine.hosts), 1)
+        with mock.patch.object(self.engine, "_spawn") as spawn:
+            self.engine.retry()
+        spawn.assert_called_once()
+
+    def test_failed_reload_keeps_the_old_hosts(self):
+        self.engine.create_host(self.host())
+        self.engine.process = mock.Mock(poll=lambda: None)
+        self.engine.run = lambda *args: (args[0] == "-t", "proef")  # controle goed, herladen mislukt
+        with self.assertRaises(ApiError):
+            self.engine.create_host(self.host(domain_names=["ander.voorbeeld.nl"]))
+        self.assertEqual(len(self.engine.hosts), 1)
+        self.assertEqual(len(engine_module.Engine(self.folder.name).hosts), 1)
         self.assertEqual(len(os.listdir(os.path.join(self.engine.root, "hosts"))), 1)
 
     def test_input_cannot_inject_config(self):
@@ -486,6 +518,19 @@ class CertsTest(unittest.TestCase):
         self.assertEqual(self.certs.issue("a.voorbeeld.nl", self.CONFIG), certs_number("voorbeeld.nl"))
         self.assertIn("--force-renewal", self.calls[0])
         self.assertNotIn("--staging", self.calls[0])
+
+    def test_renew_does_not_wait_and_keeps_what_succeeded(self):
+        seen = []
+        def certbot(*args, **kw):
+            seen.append(args)
+            raise ApiError("een certificaat mislukt")
+        self.certs._certbot = certbot
+        listings = iter([[{"id": 1, "expires_on": "oud"}], [{"id": 1, "expires_on": "nieuw"}]])
+        self.certs.listing = lambda: next(listings)
+        self.certs._lineages = lambda: ["voorbeeld.nl"]
+        os.makedirs(os.path.dirname(self.certs.credentials), exist_ok=True)
+        self.assertTrue(self.certs.renew({"cf_token": "x" * 40}))
+        self.assertIn("--no-random-sleep-on-renew", seen[0])
 
     def test_replace_all_test_certificates_but_keep_real_ones(self):
         self.lineage("a.voorbeeld.nl", True)

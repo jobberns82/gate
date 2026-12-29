@@ -1,5 +1,5 @@
 """Kleine webserver zonder externe pakketten."""
-import threading, ipaddress, json, logging, os, time
+import ipaddress, json, logging, os, signal, sys, threading, time
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -99,24 +99,17 @@ def make_handler(app):
             self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'self'; "
                              "base-uri 'none'; form-action 'self'; object-src 'none'")
             if cookie is not None:
-                secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
-                age = SESSION_SECONDS if cookie else 0
-                self.send_header("Set-Cookie",
-                                 f"gate={cookie}; Path=/; Max-Age={age}; HttpOnly; SameSite=Strict{secure}")
+                self.set_cookie("gate", cookie, SESSION_SECONDS)
             if device is not None:
-                secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
-                age = DEVICE_DAYS * 86400 if device else 0
-                self.send_header("Set-Cookie",
-                                 f"gate_d={device}; Path=/; Max-Age={age}; HttpOnly; SameSite=Strict{secure}")
+                self.set_cookie("gate_d", device, DEVICE_DAYS * 86400)
             self.end_headers()
             self.wfile.write(body)
 
-        def token(self):
-            try:
-                morsel = SimpleCookie(self.headers.get("Cookie", "")).get("gate")
-            except CookieError:
-                return None
-            return morsel.value if morsel else None
+        def set_cookie(self, name, value, age):
+            """Een lege waarde verwijdert de cookie."""
+            secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+            self.send_header("Set-Cookie", f"{name}={value}; Path=/; Max-Age={age if value else 0}; "
+                             f"HttpOnly; SameSite=Strict{secure}")
 
         def client(self):
             # Een proxyregel alleen vertrouwen als het verzoek van het eigen netwerk komt.
@@ -154,7 +147,7 @@ def make_handler(app):
                     name = FILES[path]
                     with open(os.path.join(STATIC, name), "rb") as f:
                         return self.send(200, f.read(), TYPES[os.path.splitext(name)[1]])
-                logged_in = app.auth.check(self.token())
+                logged_in = app.auth.check(self.cookie("gate"))
                 if path == "/api/session":
                     return self.send(200, {"logged_in": logged_in, "configured": app.auth.configured,
                                            "can_setup": not app.auth.configured and self.direct(),
@@ -222,7 +215,7 @@ def make_handler(app):
                         return self.send(200, {"ok": True}, cookie=app.auth.login_passkey(app.passkeys, body, self.client()))
                     except AuthError as e:
                         return self.send(403, {"error": str(e)})
-                if not app.auth.check(self.token()):
+                if not app.auth.check(self.cookie("gate")):
                     return self.send(401, {"error": "Log eerst in."})
                 if path == "/api/passkeys/lijst":
                     return self.send(200, {"lijst": app.passkeys.list()})
@@ -250,7 +243,7 @@ def make_handler(app):
                     return self.send(200, found[1], "application/zip",
                                      headers={"Content-Disposition": f'attachment; filename="certificaat-{found[0]}.zip"'})
                 if path == "/api/logout":
-                    app.auth.logout(self.token())
+                    app.auth.logout(self.cookie("gate"))
                     return self.send(200, {"ok": True}, cookie="")
                 if path == "/api/tfa/start":
                     secret = app.tfa.start()
@@ -307,6 +300,8 @@ def make_handler(app):
                     threading.Thread(target=app.merge_certs, daemon=True).start()
                 app.collector.clear()
                 return self.send(200, app.config.public())
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                return self.send(400, {"error": "Ongeldig verzoek."})
             except ValueError as e:
                 return self.send(400, {"error": str(e)})
             except ConnectionError:
@@ -342,8 +337,15 @@ def main():
     threading.Thread(target=app.reach.run, daemon=True).start()
     threading.Thread(target=renew_loop, args=(app,), daemon=True).start()
     port = int(os.environ.get("PORT", 8080))
+    server = ThreadingHTTPServer(("0.0.0.0", port), make_handler(app))
+    # Als hoofdproces in de container negeert Python SIGTERM, en breekt Docker alles na 10 seconden hard af.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     log.info("Gate draait op poort %s", port)
-    ThreadingHTTPServer(("0.0.0.0", port), make_handler(app)).serve_forever()
+    try:
+        server.serve_forever()
+    finally:
+        app.engine.stop()
+        log.info("Gate is gestopt")
 
 
 if __name__ == "__main__":

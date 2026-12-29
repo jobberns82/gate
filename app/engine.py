@@ -57,6 +57,16 @@ UPSTREAM = """    location / {{
 {websocket}{verify}    }}
 """
 REDIRECT = "    return 301 https://$host$request_uri;\n"
+# Vangnet voor https: een onbekende naam krijgt niets. Zonder dit blok geeft Nginx de eerste dienst uit de lijst.
+# Het certificaat is dat van de eerste dienst, zodat verbindingen zonder servernaam (SNI) blijven werken.
+UNKNOWN = """server {{
+    listen 443 ssl{http2_listen} default_server;
+{http2_line}    ssl_certificate {cert}/fullchain.pem;
+    ssl_certificate_key {cert}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    return 444;
+}}
+"""
 
 
 def clean_target(value):
@@ -104,6 +114,7 @@ class Engine:
         self.run = run or self._run
         self.process = None
         self.refused = set()  # nummers van hosts die Nginx bij het starten weigerde; de rest draait gewoon
+        self._modern = None
         self.hosts = []
         if os.path.exists(self.path):
             with open(self.path, encoding="utf-8") as f:
@@ -160,7 +171,7 @@ class Engine:
     # --- Nginx ---
     def config(self, hosts):
         """Geeft {bestandsnaam: inhoud}. Een host zonder bestaand certificaat blijft zonder https werken."""
-        files = {}
+        files, fallback = {}, None
         for host in hosts:
             if not host["enabled"]:
                 continue
@@ -183,15 +194,18 @@ class Engine:
             text = HOST.format(name=name, plain=REDIRECT if secure and host["ssl_forced"] else upstream)
             if secure:
                 modern = self.modern()
-                text += SECURE.format(name=name, cert=cert, upstream=upstream,
-                                      http2_listen="" if modern or not host["http2_support"] else " http2",
-                                      http2_line="    http2 on;\n" if modern and host["http2_support"] else "")
+                tls = {"cert": cert, "http2_listen": "" if modern or not host["http2_support"] else " http2",
+                       "http2_line": "    http2 on;\n" if modern and host["http2_support"] else ""}
+                text += SECURE.format(name=name, upstream=upstream, **tls)
+                fallback = fallback or tls
             files[f"{host['id']}.conf"] = text
+        if fallback:
+            files["onbekend.conf"] = UNKNOWN.format(**fallback)
         return files
 
     def modern(self):
         """Nginx 1.25.1 en nieuwer kent `http2 on;`. Oudere versies krijgen de oude schrijfwijze."""
-        if getattr(self, "_modern", None) is None:
+        if self._modern is None:
             self._modern = True
             if shutil.which("nginx"):
                 found = subprocess.run(["nginx", "-v"], capture_output=True, text=True).stderr
@@ -230,28 +244,39 @@ class Engine:
 
     def _apply(self, hosts):
         """Controleert, schrijft en herlaadt. Bij een fout is er niets veranderd."""
-        old, refused = self.hosts, set()
+        self._require_running()
+        old, old_refused, refused = self.hosts, self.refused, set()
         ok, why = self._accepts(hosts)
-        if not ok and self.refused:  # een al geweigerde host mag een andere wijziging niet tegenhouden
-            refused = {h["id"] for h in hosts if h["id"] in self.refused and h in old}
+        if not ok and old_refused:  # een al geweigerde host mag een andere wijziging niet tegenhouden
+            refused = {h["id"] for h in hosts if h["id"] in old_refused and h in old}
             ok, why = self._accepts([h for h in hosts if h["id"] not in refused])
         if not ok:
             log.warning("Nginx weigerde de config: %s", why)
             raise ApiError("Nginx weigert deze instelling. Er is niets gewijzigd.")
+        self._save(hosts, refused)
+        try:
+            self.reload()
+        except ApiError:
+            self._save(old, old_refused)
+            raise
+
+    def _save(self, hosts, refused):
+        write_private(self.path, {"hosts": hosts})  # eerst het bestand: mislukt dat, dan verandert er niets
         self._write([h for h in hosts if h["id"] not in refused])
         self.hosts, self.refused = hosts, refused
-        write_private(self.path, {"hosts": hosts})
-        self.reload()
 
     def healthy(self):
         """False als Nginx hoort te draaien maar gestopt is, meestal omdat poort 80 of 443 al bezet is."""
         return self.process is None or self.process.poll() is None
 
+    def _require_running(self):
+        if not self.healthy():
+            raise ApiError("Nginx draait niet. Controleer of de poorten 80 en 443 vrij zijn en herstart de container.")
+
     def reload(self):
         if self.process is None:  # Nginx is (nog) niet gestart, bijvoorbeeld bij testen
             return
-        if not self.healthy():
-            raise ApiError("Nginx draait niet. Controleer of de poorten 80 en 443 vrij zijn en herstart de container.")
+        self._require_running()
         ok, why = self.run("-s", "reload")
         if not ok:
             log.warning("Nginx herladen mislukt: %s", why)
@@ -265,7 +290,20 @@ class Engine:
             if shutil.which("nginx") is None:
                 log.warning("Nginx is niet geïnstalleerd; Gate draait zonder reverse proxy.")
                 return
-            self.process = subprocess.Popen(["nginx", "-c", self._main(), "-g", "daemon off;"])
+            self._spawn()
+
+    def _spawn(self):
+        self.process = subprocess.Popen(["nginx", "-c", self._main(), "-g", "daemon off;"])
+
+    def stop(self):
+        """Sluit Nginx netjes af als de container stopt."""
+        if self.process is None or self.process.poll() is not None:
+            return
+        self.process.terminate()
+        try:
+            self.process.wait(8)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
 
     def _find_refused(self):
         """De nummers van de hosts die Nginx weigert. Zo legt één foute host de rest niet plat.
@@ -285,9 +323,14 @@ class Engine:
         self._write([h for h in self.hosts if h["id"] not in self.refused])
 
     def retry(self):
-        """Probeert eerder geweigerde hosts opnieuw, bijvoorbeeld als hun hostnaam inmiddels wel te vinden is."""
+        """Herstelt zelf wat kan: een gestopte Nginx, of hosts die eerder geweigerd zijn
+        (bijvoorbeeld omdat hun hostnaam toen nog niet te vinden was)."""
         with self.lock:
-            if self.refused and self._find_refused() != self.refused:
+            if not self.healthy():
+                log.error("Nginx was gestopt en wordt opnieuw gestart")
+                self._load()
+                self._spawn()
+            elif self.refused and self._find_refused() != self.refused:
                 self._load()
                 self.reload()
 
@@ -312,7 +355,7 @@ class Engine:
             work = self._single(domain) or self._lost(domain)
         if not work:
             return []
-        number = self.certs.issue(domain, config)  # kan een minuut duren: dus niet met de slot vast
+        number = self.certs.issue(domain, config)  # kan een minuut duren: dus niet met het slot vast
         with self.lock:
             single, lost = self._single(domain), self._lost(domain)  # intussen kan er iets veranderd zijn
             moved = {i for ids in single.values() for i in ids} | lost | {h["id"] for h in self.hosts
@@ -321,10 +364,10 @@ class Engine:
                 return []
             self._apply([dict(h, certificate_id=number) if h["id"] in moved else h for h in self.hosts])
             used = {os.path.basename(self.certs.path(h["certificate_id"]) or "") for h in self.hosts}
-            for lineage in single:
-                if lineage not in used:
-                    self.certs.delete(lineage)
-            return sorted(single) or [domain]
+        for lineage in single:  # certbot buiten het slot, anders wacht het overzicht erop
+            if lineage not in used:
+                self.certs.delete(lineage)
+        return sorted(single) or [domain]
 
     def _lost(self, domain):
         """De nummers van hosts in het domein waarvan het certificaat ontbreekt."""

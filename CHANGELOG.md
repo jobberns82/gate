@@ -1,5 +1,16 @@
 # Wijzigingen
 
+## 2.1.1 (2026-12-29)
+
+- Veiligheid: een onbekende naam op https krijgt niets meer. Eerder kwam daar de eerste dienst uit de lijst tevoorschijn
+- Gate en Nginx sluiten netjes af als de container stopt, in plaats van na 10 seconden te worden afgebroken
+- Stopt Nginx onverwacht, dan start Gate hem binnen een minuut opnieuw
+- Automatisch vernieuwen wacht niet meer tot 8 minuten, waarin een nieuwe dienst vastliep. Vernieuwde certificaten worden ook ingeladen als een ander certificaat mislukt
+- Mislukt het herladen van een wijziging, dan blijft de oude situatie staan
+- Instellingen en hosts worden ook bij stroomuitval heel weggeschreven
+- Duidelijke meldingen als Let's Encrypt niet op tijd antwoordt of een antwoord halverwege wegvalt
+- Code opgeschoond
+
 ## 2.1.0 (2026-12-28)
 
 - Certificaten downloaden: knop per certificaat op de pagina Certificaten. Het zipbestand bevat certificaat, keten en geheime sleutel. Gate vraagt daarvoor het wachtwoord en noteert de download in het logboek

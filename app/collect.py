@@ -14,6 +14,7 @@ class Collector:
         # source: voor tests, levert de gegevens zonder Cloudflare
         self.config, self.paused, self.stops, self.engine, self.source = config, paused, stops, engine, source
         self.lock, self.busy = threading.Lock(), threading.Lock()
+        self.reach = None  # de bereikbaarheidscheck; de app vult hem in
         self.cache, self.generation = None, 0
 
     def clear(self):
@@ -87,7 +88,7 @@ class Collector:
                                  "policies": lambda: cf.access_policies(account)}
                         waiting = {key: pool.submit(attempt, read) for key, read in reads.items()}
                         data.update({key: job.result() for key, job in waiting.items()})
-                if not getattr(self.engine, "healthy", lambda: True)():
+                if not self.engine.healthy():
                     errors.append("Nginx draait niet. Controleer of de poorten 80 en 443 vrij zijn en herstart de container.")
                 if local.result():
                     data["hosts"], data["certs"] = local.result()
@@ -99,7 +100,7 @@ class Collector:
                                                self.paused.names() | self.stops.names()) \
                 if data["domain"] else ([], [])
             certs = overview.certificates(data["certs"], data["hosts"], data["domain"])
-            reach = getattr(self, "reach", None)
+            reach = self.reach
             for service in services:
                 since = reach.down(service["host"]) if reach else None
                 if since:

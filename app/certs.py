@@ -103,10 +103,13 @@ class Certs:
     def _certbot(self, *args, timeout=600):
         if shutil.which("certbot") is None:
             raise ApiError("Certbot is niet geïnstalleerd in deze container.")
-        done = subprocess.run(["certbot", *args, "--non-interactive", "--config-dir", self.base,
-                               "--work-dir", os.path.join(self.base, "work"),
-                               "--logs-dir", os.path.join(self.base, "logs")],
-                              capture_output=True, text=True, timeout=timeout)
+        try:
+            done = subprocess.run(["certbot", *args, "--non-interactive", "--config-dir", self.base,
+                                   "--work-dir", os.path.join(self.base, "work"),
+                                   "--logs-dir", os.path.join(self.base, "logs")],
+                                  capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise ApiError("Let's Encrypt antwoordde niet op tijd. Probeer het later opnieuw.") from None
         if done.returncode != 0:
             log.warning("Certbot mislukt: %s", (done.stdout + done.stderr)[-1500:])
             raise ApiError("Het certificaat aanvragen is niet gelukt. Controleer het token (recht Zone DNS Edit) en "
@@ -209,5 +212,9 @@ class Certs:
         with self.lock:
             before = {c["id"]: c["expires_on"] for c in self.listing()}
             self._credentials(config["cf_token"])
-            self._certbot("renew", "--quiet")
+            try:
+                # Zonder de willekeurige wachttijd (tot 8 minuten): zolang zou een nieuwe dienst vastlopen.
+                self._certbot("renew", "--quiet", "--no-random-sleep-on-renew", timeout=1800)
+            except ApiError:  # wat wel vernieuwd is, moet Nginx toch inladen
+                log.warning("Niet alle certificaten konden worden vernieuwd")
             return before != {c["id"]: c["expires_on"] for c in self.listing()}
