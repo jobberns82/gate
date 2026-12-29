@@ -2,7 +2,7 @@
 
 Wijzigen gebeurt alleen via de functies die actions.py aanroept.
 """
-import json, os, urllib.error, urllib.request
+import http.client, json, os, urllib.error, urllib.request
 from urllib.parse import urlencode
 
 CF_API = os.environ.get("CF_API", "https://api.cloudflare.com/client/v4")
@@ -43,7 +43,7 @@ def _request(url, headers=None, body=None, method=None):
     except urllib.error.HTTPError as e:
         reason = _reason(e)
         raise ApiError(f"antwoordde met fout {e.code}{': ' + reason if reason else ''}.", e.code) from None
-    except (urllib.error.URLError, OSError):
+    except (urllib.error.URLError, OSError, http.client.HTTPException):
         raise ApiError("is niet bereikbaar.") from None
     except ValueError:
         raise ApiError("gaf een onleesbaar antwoord. Klopt het adres?") from None

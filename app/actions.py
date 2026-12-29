@@ -325,7 +325,7 @@ class Actions:
                 if title and not needs_open:
                     self.journal.add(title, subject or "", False, run.steps, error)
                 return {"ok": False, "steps": run.steps, "error": error,
-                        "needs_open": getattr(e, "needs_open", False)}
+                        "needs_open": needs_open}
             finally:
                 self.lock.release()
         return call
@@ -376,8 +376,6 @@ class Actions:
             fitting = [c for c in fitting if str(c["id"]) == chosen]
             if not fitting:
                 raise Stop(f"Het gekozen certificaat is niet geldig voor {name}.")
-        if secure and not fitting and chosen:
-            raise Stop(f"Het gekozen certificaat is niet geldig voor {name}.")
         # Zonder passend certificaat vraagt Gate er later een aan (None), vlak voordat de host wordt gemaakt.
         number = (max(fitting, key=lambda c: c["days"])["id"] if fitting else None) if secure else 0
         common = {"domain_names": [name], "kind": kind, "certificate_id": number, "ssl_forced": secure, "http2_support": secure}

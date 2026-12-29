@@ -20,6 +20,8 @@ def write_private(path, data):
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(data, f)
+        f.flush()
+        os.fsync(f.fileno())  # na stroomuitval nooit een leeg bestand
     os.replace(tmp, path)
 
 

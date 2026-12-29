@@ -27,7 +27,13 @@ for i in $(seq 30); do
   [ "$code" = 200 ] && break
   sleep 1
 done
+other=$(curl -sk -o /dev/null -w '%{http_code}' --resolve vreemd.voorbeeld.nl:8443:127.0.0.1 https://vreemd.voorbeeld.nl:8443/ || true)
+began=$(date +%s)
+docker stop gate-test >/dev/null
+took=$(($(date +%s) - began))
 docker logs gate-test 2>&1 | tail -20
 docker rm -f gate-test >/dev/null
 [ "$code" = 200 ] || { echo "FOUT: https werkt niet (code $code)"; exit 1; }
-echo "OK: https werkt weer, ondanks ontbrekende symlinks en een onbekende hostnaam"
+[ "$other" = 000 ] || { echo "FOUT: een onbekende naam krijgt antwoord (code $other)"; exit 1; }
+[ "$took" -lt 8 ] || { echo "FOUT: stoppen duurde $took seconden"; exit 1; }
+echo "OK: https werkt weer, een onbekende naam krijgt niets en de container stopt in $took seconden"
