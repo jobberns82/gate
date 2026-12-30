@@ -33,7 +33,7 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
 .icon:hover, .btn:not(.primary):not(.danger):hover { background: var(--line); }
 .icon svg { width: 17px; height: 17px; }
 .link { color: var(--accent); }
-.shell { display: grid; grid-template-columns: 196px 1fr; min-height: 100vh; }
+.shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
 .side { position: sticky; top: 0; height: 100vh; padding: 12px 8px; margin: 0; border-radius: 0; border-width: 0 1px 0 0; display: flex; flex-direction: column; gap: 2px; overflow: auto; }
 .side a, .side .foot button.out { display: flex; align-items: center; gap: 11px; padding: 8px 10px; font-size: 15px; border-radius: 9px; color: var(--soft); }
 .side a svg, .side button.out svg { width: 18px; height: 18px; }

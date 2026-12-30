@@ -1,5 +1,9 @@
 # Wijzigingen
 
+## 2.1.2 (2026-12-30)
+
+- De zijbalk is iets breder (220 in plaats van 196 pixels), gelijk aan glassOS, Shield en Files
+
 ## 2.1.1 (2026-12-29)
 
 - Veiligheid: een onbekende naam op https krijgt niets meer. Eerder kwam daar de eerste dienst uit de lijst tevoorschijn
