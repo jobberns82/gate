@@ -14,14 +14,14 @@ const sameDay = (value) => new Date(value).toDateString() === new Date().toDateS
 let filter = "all", query = "";  // blijven staan als je terugkomt op het overzicht
 
 export function overview(page) {
-  const banner = h("div"), tiles = h("div", { class: "grid tiles4" }), filters = h("div", { class: "filters", role: "group", "aria-label": "Filter" });
+  const banner = h("div"), tiles = h("div", { class: "grid kern" }), filters = h("div", { class: "filters", role: "group", "aria-label": "Filter" });
   const list = h("div", { class: "rows panel glass" });
   const search = h("input", { type: "search", placeholder: "Zoeken", "aria-label": "Zoeken", value: query, oninput: () => { query = search.value; drawList(); } });
   const add = h("a", { class: "btn primary", href: "#/nieuw" }, "Nieuwe dienst");
   page.append(head("Overzicht", add), banner, tiles,
     h("div", { class: "head bar" }, filters, h("span", { class: "grow" }), search), list);
 
-  const tile = (name, href, state, strong, soft) => h("a", { class: "panel glass tile4", href }, h("h2", {}, name),
+  const tile = (name, href, state, strong, soft) => h("a", { class: "panel glass", href }, h("h2", {}, name),
     h("div", { class: "status" }, state ? dot(state) : null, h("b", {}, strong), soft ? h("span", { class: "soft small" }, soft) : null));
 
   function drawList() {

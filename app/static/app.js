@@ -46,7 +46,7 @@ function login() {
   const form = blocked ? h("div", { class: "glass box" }, brand(), h("p", { class: "soft" }, "Stel het wachtwoord in via het lokale netwerk, met het IP-adres van de server."))
     : h("form", { class: "glass box", onsubmit: send }, brand(), h("input", { type: "text", name: "username", autocomplete: "username", value: "gate", hidden: true }),
       first ? h("p", { class: "small soft" }, "Kies een wachtwoord van minstens 8 tekens.") : null, password, first ? again : null, second, error, submit, first ? null : pass);
-  root.replaceChildren(h("div", { class: "login" }, form, h("div", { class: "under" }, h("span", { class: "small soft" }, session.version), themeSwitch())));
+  root.replaceChildren(h("div", { class: "login" }, form, h("div", { class: "under" }, h("span", { class: "small soft" }, `Gate ${session.version}`), themeSwitch())));
   if (!first) {
     passkeys.koppel(pass, { klaar: start, fout: (text) => { error.className = "small error"; error.textContent = text; } });
     passkeys.toon(pass);
@@ -64,8 +64,8 @@ function shell() {
   const burger = iconButton("menu", "Menu", () => toggle(!side.classList.contains("open")), { class: "icon burger", "aria-expanded": "false" });
   const toggle = (open) => { side.classList.toggle("open", open); burger.setAttribute("aria-expanded", String(open)); };
   const leave = async () => { try { await api("/api/logout", {}); } catch (e) { toast(e.message, "error"); } await start(); };
-  const side = h("nav", { class: "side glass", "aria-label": "Menu" }, h("div", { class: "top" }, brand(), refresh, burger),
-    h("div", { class: "items" }, links, h("div", { class: "foot" }, halt, themeSwitch(), h("button", { type: "button", class: "out", onclick: leave }, icon("logout"), h("span", {}, "Uitloggen")))));
+  const side = h("nav", { class: "side", "aria-label": "Menu" }, h("div", { class: "top" }, brand(), refresh, burger),
+    h("div", { class: "items" }, links, h("div", { class: "foot" }, halt, themeSwitch(), h("div", { class: "under" }, h("span", {}, `Gate ${store.session.version}`), iconButton("logout", "Uitloggen", leave)))));
   main.append(problem, result, view);
   root.replaceChildren(h("div", { class: "shell" }, side, main));
 

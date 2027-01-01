@@ -1,25 +1,14 @@
+/* Kleuren van Gate: koper, effen vlakken. */
 :root {
-  --text: #17202e; --soft: #5d6b80; --line: rgba(23, 32, 46, .09); --accent: #4f62e8;
-  --glass: rgba(255, 255, 255, .55); --edge: rgba(255, 255, 255, .75); --field: rgba(255, 255, 255, .7);
-  --shade: 0 8px 30px rgba(31, 45, 80, .09); --red: #d33a4a; --amber: #a86a00; --green: #1f9d68;
-  --base: #e9edf6; --blob1: #a8d8ff; --blob2: #cdbcff; --blob3: #b9efdc; --menu: rgba(250, 251, 255, .94);
+  --text: #221a16; --soft: #6e6058; --line: rgba(34, 26, 22, .10); --accent: #a4572a; --knop: #a4572a; --knop2: #bb6b38;
+  --shell: #fdfcfb; --main: #f7f3f1; --card: #fff; --field: #fff; --menu: #fff; --hover: #f2e7df;
+  --shade: 0 8px 30px rgba(60, 38, 16, .12); --red: #d33a4a; --amber: #8f7400; --green: #22a146;
   color-scheme: light;
 }
 [data-theme="dark"] {
-  --text: #e7ecf5; --soft: #93a0b6; --line: rgba(255, 255, 255, .08); --accent: #8b9bff;
-  --glass: rgba(24, 30, 46, .55); --edge: rgba(255, 255, 255, .09); --field: rgba(8, 12, 22, .45);
-  --shade: 0 10px 34px rgba(0, 0, 0, .35); --red: #ff6b78; --amber: #f0b44c; --green: #4fd39a;
-  --base: #0c101b; --blob1: #173d66; --blob2: #35266b; --blob3: #0f4a45; --menu: rgba(26, 32, 48, .96);
+  --text: #f0e9e4; --soft: #ab9d93; --line: rgba(255, 255, 255, .09); --accent: #e59a62; --knop: #a4572a; --knop2: #bb6b38;
+  --shell: #1a1513; --main: #110e0c; --card: #1c1715; --field: #120f0d; --menu: #241d1a; --hover: #2a211d;
+  --shade: 0 10px 34px rgba(0, 0, 0, .4); --red: #ff6b78; --amber: #edc948; --green: #4cd174;
   color-scheme: dark;
 }
-.backdrop {
-  position: fixed; inset: 0; z-index: -1; background:
-    radial-gradient(46vmax 40vmax at 8% 6%, var(--blob1), transparent 70%),
-    radial-gradient(52vmax 44vmax at 96% 18%, var(--blob2), transparent 70%),
-    radial-gradient(48vmax 40vmax at 55% 108%, var(--blob3), transparent 70%),
-    var(--base);
-}
-.glass {
-  background: var(--glass); border: 1px solid var(--edge); border-radius: 16px; box-shadow: var(--shade);
-  -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%);
-}
+.glass { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }

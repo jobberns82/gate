@@ -1,5 +1,12 @@
 # Wijzigingen
 
+## 3.0.0 (2027-01-01)
+
+- Nieuw ontwerp in de opbouw van Files en Shield: een vlakke zijbalk, één kolom op elke pagina en onderdelen gescheiden door dunne lijnen
+- Eigen kleur: koper, ook in het logo en de icoontjes
+- Overzicht: de vier tegels staan in één smalle strook
+- Versie en uitloggen staan onder in de zijbalk
+
 ## 2.1.2 (2026-12-30)
 
 - De zijbalk is iets breder (220 in plaats van 196 pixels), gelijk aan glassOS, Shield en Files

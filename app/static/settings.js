@@ -12,8 +12,7 @@ const secret = (name, autocomplete) => h("input", { name, type: "password", auto
 export async function settings(page, _rest, app) {
   const data = await api("/api/settings");
   page.append(head("Instellingen"), h("div", { class: "grid cards" },
-    h("div", { class: "column" }, connections(data), password()), h("div", { class: "column" }, push(), ignored(data), backup(), twoFactor(app), passkeys(app))),
-    h("p", { class: "small soft" }, `Gate ${store.session.version}`));
+    h("div", { class: "column" }, connections(data), password()), h("div", { class: "column" }, push(), ignored(data), backup(), twoFactor(app), passkeys(app))));
 }
 
 function connections(data) {
