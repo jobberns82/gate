@@ -1,12 +1,12 @@
 /* Kleuren van Gate: koper, effen vlakken. */
 :root {
-  --text: #221a16; --soft: #6e6058; --line: rgba(34, 26, 22, .10); --accent: #a4572a; --knop: #a4572a; --knop2: #bb6b38;
+  --text: #221a16; --soft: #6e6058; --line: rgba(34, 26, 22, .10); --accent: #99654a; --knop: #a06a4e; --knop2: #b07a5d;
   --shell: #fdfcfb; --main: #f7f3f1; --card: #fff; --field: #fff; --menu: #fff; --hover: #f2e7df;
   --shade: 0 8px 30px rgba(60, 38, 16, .12); --red: #d33a4a; --amber: #8f7400; --green: #22a146;
   color-scheme: light;
 }
 [data-theme="dark"] {
-  --text: #f0e9e4; --soft: #ab9d93; --line: rgba(255, 255, 255, .09); --accent: #e59a62; --knop: #a4572a; --knop2: #bb6b38;
+  --text: #f0e9e4; --soft: #ab9d93; --line: rgba(255, 255, 255, .09); --accent: #d6a88d; --knop: #a06a4e; --knop2: #b07a5d;
   --shell: #1a1513; --main: #110e0c; --card: #1c1715; --field: #120f0d; --menu: #241d1a; --hover: #2a211d;
   --shade: 0 10px 34px rgba(0, 0, 0, .4); --red: #ff6b78; --amber: #edc948; --green: #4cd174;
   color-scheme: dark;
